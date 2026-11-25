@@ -2,6 +2,7 @@
 
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { Magnetic } from "@/components/ui/Magnetic";
 import { motion } from "framer-motion";
 import { useScrollAnimation, fadeInUpVariants } from "@/hooks/useScrollAnimation";
 import { useMemo } from "react";
@@ -142,6 +143,7 @@ export function CTA() {
             transition={{ delay: 0.5 }}
             className="flex flex-col sm:flex-row gap-4 justify-center"
           >
+            <Magnetic>
             <Button 
               size="lg" 
               className="bg-blue-green hover:bg-blue-green/90 relative overflow-hidden group"
@@ -161,7 +163,9 @@ export function CTA() {
                 }}
               />
             </Button>
+            </Magnetic>
             
+            <Magnetic>
             <Button 
               variant="outline" 
               size="lg" 
@@ -187,6 +191,7 @@ export function CTA() {
                 Download Brochure
               </motion.span>
             </Button>
+            </Magnetic>
           </motion.div>
         </div>
       </Container>

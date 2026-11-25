@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { BackLink } from '@/components/ui/BackLink'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 import { NEARBY_SPOTS } from '@/lib/data/nearby'
 import { Gallery } from '@/components/sections/Gallery'
 
@@ -178,7 +179,7 @@ export default function VillaPage({ params }: Props) {
           <div className="order-1 min-w-0 space-y-6 lg:order-1">
             <header>
               <p className="mb-1 font-serif text-lion">{villa.location}</p>
-              <h1 className="mb-2 text-3xl text-gunmetal md:text-4xl">{villa.name}</h1>
+              <SplitReveal as="h1" className="mb-2 text-3xl text-gunmetal md:text-4xl">{villa.name}</SplitReveal>
               <p className="font-sans text-lg text-blue-green md:text-xl">{villa.tagline}</p>
             </header>
 

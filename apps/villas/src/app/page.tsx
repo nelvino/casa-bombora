@@ -4,6 +4,7 @@ import { Hero } from '@/components/sections/Hero'
 import { VillaList } from '@/components/sections/VillaList'
 import { Story } from '@/components/sections/Story'
 import { ImageBreak } from '@/components/sections/ImageBreak'
+import { ScrollMarquee } from '@/components/sections/ScrollMarquee'
 import { LocationSection } from '@/components/sections/LocationSection'
 import { Testimonials } from '@/components/sections/Testimonials'
 import { WhyBookDirect } from '@/components/sections/WhyBookDirect'
@@ -78,6 +79,7 @@ export default function HomePage() {
       <VillaList />
       <Story />
       <ImageBreak />
+      <ScrollMarquee />
       <LocationSection />
       <Testimonials />
       <WhyBookDirect />

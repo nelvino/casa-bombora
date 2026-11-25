@@ -120,6 +120,14 @@ for (const [name, srcN] of Object.entries(OG)) {
   console.log(`${name} <- ${srcN}`)
 }
 
+// Extra shared images that ship as webp only (no photo-src entry) — blur the
+// shipped file so their placeholders survive regeneration.
+for (const stem of ['process-sketch', 'process-render', 'process-built']) {
+  const s = path.join(IMG, 'shared', `${stem}.webp`)
+  if (!(stem in blurs)) blurs[stem] = await blurFor(s)
+  console.log(`blur: shared/${stem}.webp`)
+}
+
 const blurTs = `// Blur placeholders (16px WebP, base64) for local villa images.
 // Regenerate with: node scripts/process-photos.mjs
 const BLURS: Record<string, string> = {

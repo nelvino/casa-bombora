@@ -3,6 +3,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 import { GUIDES } from '@/lib/data/guides'
 import { blurFor } from '@/lib/data/image-blur'
 
@@ -20,7 +21,7 @@ export default function GuidesPage() {
         <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
           Local knowledge
         </p>
-        <h1 className="mb-4 text-gunmetal">Uluwatu, from people who live here</h1>
+        <SplitReveal as="h1" className="mb-4 text-gunmetal">Uluwatu, from people who live here</SplitReveal>
         <p className="mx-auto max-w-2xl text-gunmetal/70">
           Honest guides to the Bukit Peninsula: the surf breaks, cafés, temples
           and sunset spots we send our own guests to. All within about fifteen

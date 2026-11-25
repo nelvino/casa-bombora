@@ -3,7 +3,8 @@
 import { Container } from "@/components/ui/Container";
 import Image from "next/image";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 // import { CasaLogoWhite } from "@/components/icons/CasaLogoWhite";
 import heroLogoWebp from "@/components/icons/CasaLogoWhiteShadowWithBorder.webp";
 
@@ -44,6 +45,28 @@ export function Hero() {
   // Respect prefers-reduced-motion
   const shouldReduce = useReducedMotion();
 
+  const section = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+
+  // Content drifts up and fades as the hero scrolls away
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      gsap.to(content.current, {
+        yPercent: -14,
+        opacity: 0,
+        ease: "none",
+        scrollTrigger: {
+          trigger: section.current,
+          start: "top top",
+          end: "bottom 40%",
+          scrub: true,
+        },
+      });
+    },
+    { scope: section }
+  );
+
   // Only render the dynamic content after component has mounted on client
   useEffect(() => {
     setIsMounted(true);
@@ -62,7 +85,7 @@ export function Hero() {
   }, [shouldReduce]);
 
   return (
-    <section id="hero" className="min-h-screen flex items-center pt-32 pb-24 md:py-0 relative overflow-hidden">
+    <section ref={section} id="hero" className="min-h-screen flex items-center pt-32 pb-24 md:py-0 relative overflow-hidden">
       {/* Hero background - rendered unconditionally for instant SSR paint */}
       <div
         className="absolute inset-0 -z-20 hero-bg"
@@ -72,7 +95,7 @@ export function Hero() {
       <div className="absolute inset-0 -z-10" />
       
       <Container>
-        <div className="flex flex-col items-center justify-center">
+        <div ref={content} className="flex flex-col items-center justify-center">
           <>
               {/* First block: Logo or text based on state - with fixed height */}
               <div style={{ height: logoSize * 0.75 }} className="w-full flex items-center justify-center">
@@ -90,7 +113,7 @@ export function Hero() {
                     >
                       <motion.p
                         className="font-serif text-5xl md:text-7xl font-medium text-center"
-                        animate={{ y: [5, 0, 5] }}
+                        animate={shouldReduce ? undefined : { y: [5, 0, 5] }}
                         transition={{ 
                           duration: 3, 
                           repeat: Infinity,
@@ -135,7 +158,7 @@ export function Hero() {
               >
                 <motion.h1 
                   className="text-2xl md:text-5xl text-white text-center font-serif drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={shouldReduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ 
                     duration: 1, 
@@ -147,7 +170,7 @@ export function Hero() {
                 </motion.h1>
                 <motion.p 
                   className="mt-3 text-lg md:text-2xl text-white/90 text-center font-sans"
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={shouldReduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ 
                     duration: 1, 
@@ -163,7 +186,7 @@ export function Hero() {
       </Container>
       
       {/* Scroll indicator - only rendered on client */}
-      {isMounted && (
+      {isMounted && !shouldReduce && (
         <motion.div 
           className="absolute bottom-12 left-1/2 transform -translate-x-1/2"
           initial={{ opacity: 0, y: -10 }}

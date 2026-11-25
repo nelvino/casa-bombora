@@ -2,6 +2,8 @@
 
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { Magnetic } from "@/components/ui/Magnetic";
+import { SplitReveal } from "@/components/ui/SplitReveal";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import taboLogo from "@/images/logos/TABO-Brandmark-Black.svg";
@@ -79,7 +81,7 @@ export function Introduction() {
                 }
               }}
             >
-              Invest in Your <span className="text-blue-green">Dream Villa</span> in Uluwatu, Bali
+              <SplitReveal as="span">Invest in Your <span className="text-blue-green">Dream Villa</span> in Uluwatu, Bali</SplitReveal>
             </motion.h2>
           </motion.div>
           
@@ -104,6 +106,7 @@ export function Introduction() {
             transition={{ delay: 0.6 }}
             className="flex flex-col sm:flex-row gap-4 justify-center"
           >
+            <Magnetic>
             <Button 
               size="lg" 
               className="relative overflow-hidden group"
@@ -117,6 +120,7 @@ export function Introduction() {
                 transition={{ duration: 0.3, ease: "easeInOut" }}
               />
             </Button>
+            </Magnetic>
             <Button 
               variant="outline" 
               size="lg" 

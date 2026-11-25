@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
+import useEmblaCarousel from 'embla-carousel-react'
 import { blurFor } from '@/lib/data/image-blur'
 
 // Descriptive alt text from the filename: "bedroom-mezzanine.webp" → "bedroom mezzanine"
@@ -80,6 +81,7 @@ interface GestureState {
   mode: 'idle' | 'pending' | 'swipe' | 'pan' | 'pinch'
   x0: number
   y0: number
+  t0: number
   dx: number
   dy: number
   dist0: number
@@ -97,14 +99,21 @@ export function Gallery({ images, alt }: GalleryProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
 
-  // Hero carousel state: index + live finger-drag offset + transition toggle
+  // Hero carousel: Embla handles all drag physics (finger-follow, flick,
+  // snap, rubber-band) — the buggy hand-rolled version is gone.
+  const [emblaRef, emblaApi] = useEmblaCarousel({ loop: false })
   const [heroIndex, setHeroIndex] = useState(0)
-  const [heroDrag, setHeroDrag] = useState(0)
-  const [heroAnim, setHeroAnim] = useState(true)
-  const heroGesture = useRef({
-    mode: 'idle' as 'idle' | 'pending' | 'drag',
-    x0: 0, y0: 0, t0: 0, dx: 0, moved: false,
-  })
+  const clickOrigin = useRef<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    if (!emblaApi) return
+    const onSelect = () => setHeroIndex(emblaApi.selectedScrollSnap())
+    emblaApi.on('select', onSelect)
+    onSelect()
+    return () => {
+      emblaApi.off('select', onSelect)
+    }
+  }, [emblaApi])
 
   // Lightbox gesture state: scale/pan for pinch-zoom, drag for swipe preview
   const [scale, setScale] = useState(1)
@@ -112,11 +121,10 @@ export function Gallery({ images, alt }: GalleryProps) {
   const [drag, setDrag] = useState(0)
   const [gesturing, setGesturing] = useState(false)
   const gesture = useRef<GestureState>({
-    mode: 'idle', x0: 0, y0: 0, dx: 0, dy: 0,
+    mode: 'idle', x0: 0, y0: 0, t0: 0, dx: 0, dy: 0,
     dist0: 0, scale0: 1, midX0: 0, midY0: 0, panX0: 0, panY0: 0, moved: false,
   })
 
-  const heroRef = useRef<HTMLDivElement>(null)
   const thumbsRef = useRef<HTMLDivElement>(null)
 
   const resetZoom = useCallback(() => {
@@ -175,6 +183,7 @@ export function Gallery({ images, alt }: GalleryProps) {
       g.mode = scale > 1 ? 'pan' : 'pending'
       g.x0 = e.touches[0].clientX
       g.y0 = e.touches[0].clientY
+      g.t0 = Date.now()
       g.dx = 0
       g.dy = 0
       g.panX0 = pan.x
@@ -195,8 +204,11 @@ export function Gallery({ images, alt }: GalleryProps) {
     } else if (e.touches.length === 1) {
       const dx = e.touches[0].clientX - g.x0
       const dy = e.touches[0].clientY - g.y0
-      if (g.mode === 'pending' && Math.hypot(dx, dy) > 8) {
-        g.mode = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'swipe' : 'idle'
+      // The modal has touch-action:none, so there's no scroll to compete with —
+      // any horizontally-dominant gesture is a swipe. Re-check every move so a
+      // gesture that starts diagonal can still turn into a swipe.
+      if (g.mode === 'pending' && Math.abs(dx) > Math.abs(dy) && Math.hypot(dx, dy) > 8) {
+        g.mode = 'swipe'
       }
       if (g.mode === 'pan') {
         setPan({ x: g.panX0 + dx, y: g.panY0 + dy })
@@ -213,72 +225,17 @@ export function Gallery({ images, alt }: GalleryProps) {
   const onTouchEnd = () => {
     const g = gesture.current
     if (g.mode === 'swipe') {
-      if (g.dx < -60) next()
-      else if (g.dx > 60) prev()
+      const elapsed = Math.max(Date.now() - g.t0, 1)
+      const velocity = Math.abs(g.dx) / elapsed
+      const commit = Math.abs(g.dx) > 50 || velocity > 0.4
+      if (g.dx < 0 && commit) next()
+      else if (g.dx > 0 && commit) prev()
       else setDrag(0)
     }
     if (g.mode === 'pinch' && scale <= 1.05) resetZoom()
     g.mode = 'idle'
     setGesturing(false)
   }
-
-  // ---- hero carousel: 1:1 finger drag + eased snap (transform-based, not scroll-snap) ----
-
-  const heroWidth = () => heroRef.current?.clientWidth || 1
-
-  const goTo = (i: number) => {
-    setHeroAnim(true)
-    setHeroDrag(0)
-    setHeroIndex(clamp(i, 0, images.length - 1))
-  }
-
-  const onHeroTouchStart = (e: React.TouchEvent) => {
-    const g = heroGesture.current
-    const t = e.touches[0]
-    g.mode = 'pending'
-    g.x0 = t.clientX
-    g.y0 = t.clientY
-    g.t0 = Date.now()
-    g.dx = 0
-    g.moved = false
-    setHeroAnim(false)
-  }
-
-  const onHeroTouchMove = (e: React.TouchEvent) => {
-    const g = heroGesture.current
-    const t = e.touches[0]
-    const dx = t.clientX - g.x0
-    const dy = t.clientY - g.y0
-    if (g.mode === 'pending' && Math.hypot(dx, dy) > 8) {
-      g.mode = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'drag' : 'idle'
-    }
-    if (g.mode === 'drag') {
-      g.dx = dx
-      g.moved = true
-      setHeroDrag(dx)
-    }
-  }
-
-  const onHeroTouchEnd = () => {
-    const g = heroGesture.current
-    if (g.mode === 'drag') {
-      const w = heroWidth()
-      const velocity = Math.abs(g.dx) / Math.max(Date.now() - g.t0, 1)
-      const past = Math.abs(g.dx) > w * 0.18
-      const flick = velocity > 0.35
-      if (g.dx < 0 && (past || flick)) goTo(heroIndex + 1)
-      else if (g.dx > 0 && (past || flick)) goTo(heroIndex - 1)
-      else { setHeroAnim(true); setHeroDrag(0) }
-    }
-    g.mode = 'idle'
-  }
-
-  // Rubber-band resistance when dragging past the first/last slide
-  const heroDragOffset =
-    heroGesture.current.mode === 'drag' &&
-    ((heroIndex === 0 && heroDrag > 0) || (heroIndex === images.length - 1 && heroDrag < 0))
-      ? heroDrag * 0.3
-      : heroDrag
 
   const scrollThumbnails = (direction: 'left' | 'right') => {
     if (!thumbsRef.current) return
@@ -311,36 +268,31 @@ export function Gallery({ images, alt }: GalleryProps) {
   return (
     <>
       <div className="space-y-4">
-        {/* Swipeable hero carousel — finger-following drag + eased snap */}
+        {/* Hero carousel — Embla: native-feel drag, flick + snap physics */}
         <div className="group/hero relative">
-          <div
-            ref={heroRef}
-            onTouchStart={onHeroTouchStart}
-            onTouchMove={onHeroTouchMove}
-            onTouchEnd={onHeroTouchEnd}
-            className="overflow-hidden rounded-2xl"
-            style={{ touchAction: 'pan-y' }}
-          >
+          <div ref={emblaRef} className="overflow-hidden rounded-2xl">
             <div
               className="flex"
-              style={{
-                width: `${images.length * 100}%`,
-                transform: `translateX(calc(${-heroIndex * (100 / images.length)}% + ${heroDragOffset}px))`,
-                transition: heroAnim ? 'transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1)' : 'none',
+              onPointerDownCapture={(e) => {
+                clickOrigin.current = { x: e.clientX, y: e.clientY }
               }}
             >
               {images.map((src, i) => (
                 <button
                   key={src}
-                  onClick={() => {
-                    if (heroGesture.current.moved) {
-                      heroGesture.current.moved = false
+                  onClick={(e) => {
+                    const o = clickOrigin.current
+                    // Suppress the synthetic click that follows a drag swipe
+                    if (
+                      o &&
+                      (e.clientX !== 0 || e.clientY !== 0) &&
+                      Math.hypot(e.clientX - o.x, e.clientY - o.y) > 8
+                    ) {
                       return
                     }
                     open(i)
                   }}
-                  className="group relative aspect-[16/9] flex-none overflow-hidden bg-gunmetal/5"
-                  style={{ width: `${100 / images.length}%` }}
+                  className="group relative aspect-[16/9] min-w-0 flex-[0_0_100%] overflow-hidden bg-gunmetal/5"
                   aria-label={`Open gallery at photo ${i + 1}`}
                 >
                   <Image
@@ -363,14 +315,14 @@ export function Gallery({ images, alt }: GalleryProps) {
           {images.length > 1 && (
             <>
               <button
-                onClick={() => goTo(heroIndex - 1)}
+                onClick={() => emblaApi?.scrollPrev()}
                 className="absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white/90 p-2 text-gunmetal shadow-sm transition-opacity hover:bg-white sm:block"
                 aria-label="Previous photo"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <button
-                onClick={() => goTo(heroIndex + 1)}
+                onClick={() => emblaApi?.scrollNext()}
                 className="absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white/90 p-2 text-gunmetal shadow-sm transition-opacity hover:bg-white sm:block"
                 aria-label="Next photo"
               >
@@ -472,6 +424,7 @@ export function Gallery({ images, alt }: GalleryProps) {
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
+            onTouchCancel={onTouchEnd}
             className={`relative h-[80vh] w-full max-w-5xl overflow-hidden ${scale > 1 ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
             style={{ touchAction: 'none' }}
           >

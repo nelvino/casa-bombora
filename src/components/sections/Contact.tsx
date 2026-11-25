@@ -2,6 +2,7 @@
 
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { SplitReveal } from "@/components/ui/SplitReveal";
 import { motion } from "framer-motion";
 import { Mail, MapPin, Phone } from "lucide-react";
 
@@ -17,7 +18,7 @@ export function Contact() {
             transition={{ duration: 0.5 }}
           >
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-serif mb-6">
-              Get in <span className="text-blue-green">Touch</span>
+              <SplitReveal as="span">Get in <span className="text-blue-green">Touch</span></SplitReveal>
             </h2>
             <p className="text-lg text-gunmetal/80 mb-8">
               Whether you're ready to invest or just exploring options, our team is here to answer all your questions about investing in Bali.

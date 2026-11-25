@@ -2,6 +2,7 @@
 
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { SplitReveal } from "@/components/ui/SplitReveal";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import { useScrollAnimation, fadeInUpVariants, staggerChildrenVariants } from "@/hooks/useScrollAnimation";
@@ -101,7 +102,7 @@ export function Services() {
               className="text-3xl md:text-4xl lg:text-5xl font-serif mb-4"
               variants={fadeInUpVariants}
             >
-              Our <span className="text-blue-green">Services</span>
+              <SplitReveal as="span">Our <span className="text-blue-green">Services</span></SplitReveal>
             </motion.h2>
             <motion.p 
               className="text-lg text-gunmetal/80"

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/Button'
 import { GUIDES, type GuideImage } from '@/lib/data/guides'
@@ -150,16 +151,14 @@ export default function GuidePage({ params }: Props) {
             <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
               {guide.readTime}
             </p>
-            <h1 className="mb-4 text-3xl text-gunmetal md:text-4xl">
-              {guide.title}
-            </h1>
+            <SplitReveal as="h1" className="mb-4 text-3xl text-gunmetal md:text-4xl">{guide.title}</SplitReveal>
             <p className="font-serif text-lg leading-relaxed text-gunmetal/70">
               {guide.intro}
             </p>
           </header>
         </Reveal>
 
-        <Reveal className="mb-12">
+        <Reveal className="mb-12" variant="clip">
           <GuidePhoto image={guide.image} priority />
         </Reveal>
 
@@ -179,13 +178,14 @@ export default function GuidePage({ params }: Props) {
                   </p>
                 ))}
                 {section.image && (
-                  <div className="my-6">
+                  <Reveal variant="clip" className="my-6">
                     <GuidePhoto image={section.image} />
-                  </div>
+                  </Reveal>
                 )}
                 {section.places && (
-                  <ul className="space-y-4">
-                    {section.places.map((place) => (
+                  <Reveal stagger={0.08}>
+                    <ul className="space-y-4">
+                      {section.places.map((place) => (
                       <li
                         key={place.name}
                         className="rounded-xl border border-gunmetal/10 bg-white p-5 transition-shadow duration-300 hover:shadow-md"
@@ -229,8 +229,9 @@ export default function GuidePage({ params }: Props) {
                           </a>
                         )}
                       </li>
-                    ))}
-                  </ul>
+                      ))}
+                    </ul>
+                  </Reveal>
                 )}
               </section>
             </Reveal>

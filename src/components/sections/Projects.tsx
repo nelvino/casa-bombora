@@ -6,6 +6,9 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRef } from "react";
+import { SplitReveal } from "@/components/ui/SplitReveal";
+import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 import villa1Level from "@/images/villa-1-level.jpeg";
 import villa2Levels from "@/images/villa-2.webp";
 import villaMezzanine from "@/images/villaImages/mezzanine/renders/front-facade.w1280.webp";
@@ -37,8 +40,37 @@ const projects = [
 export function Projects() {
   const slugs = ["/villas/one-level", "/villas/mezzanine", "/villas/two-levels"];
   const shouldReduce = useReducedMotion();
+  const section = useRef<HTMLElement>(null);
+
+  // Images drift inside their frames as the section scrolls by. The parallax
+  // runs on a wrapper (oversized + transformed, fully composited) so the hover
+  // zoom on the <Image> itself keeps working.
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      const wraps = section.current?.querySelectorAll<HTMLElement>('[data-parallax-wrap]') ?? [];
+      wraps.forEach((wrap) => {
+        gsap.fromTo(
+          wrap,
+          { scale: 1.15, yPercent: -5 },
+          {
+            yPercent: 5,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: wrap,
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: true,
+            },
+          }
+        );
+      });
+    },
+    { scope: section }
+  );
+
   return (
-    <section id="projects" className="py-8 md:py-20 bg-alabaster">
+    <section ref={section} id="projects" className="py-8 md:py-20 bg-alabaster">
       <Container>
         <div className="text-center max-w-3xl mx-auto mb-16">
           <motion.div
@@ -48,7 +80,7 @@ export function Projects() {
             transition={{ duration: 0.5 }}
           >
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-serif mb-4">
-              Our <span className="text-blue-green">Projects</span>
+              <SplitReveal as="span">Our <span className="text-blue-green">Projects</span></SplitReveal>
             </h2>
             <p className="text-lg text-gunmetal/80">
               Explore our portfolio of successful villa investments delivering exceptional returns.
@@ -68,13 +100,15 @@ export function Projects() {
             >
               <div className="relative h-64 overflow-hidden">
                 <div className="absolute inset-0 bg-gunmetal/30 z-10 group-hover:bg-gunmetal/10 transition-colors duration-300" />
-                <Image
-                  src={project.imageSrc}
-                  alt={project.title}
-                  fill
-                  className="object-cover transition-transform duration-700 group-hover:scale-110"
-                  sizes="(min-width: 768px) 33vw, 100vw"
-                />
+                <div data-parallax-wrap className="absolute inset-0">
+                  <Image
+                    src={project.imageSrc}
+                    alt={project.title}
+                    fill
+                    className="object-cover transition-transform duration-700 group-hover:scale-110"
+                    sizes="(min-width: 768px) 33vw, 100vw"
+                  />
+                </div>
               </div>
               <div className="p-6 flex flex-col flex-1">
                 <div className="flex justify-between items-start mb-3">

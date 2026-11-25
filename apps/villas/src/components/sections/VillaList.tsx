@@ -5,6 +5,7 @@ import { blurFor } from '@/lib/data/image-blur'
 import { Container } from '@/components/ui/Container'
 import { Badge } from '@/components/ui/Badge'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 import { cn } from '@/lib/utils/cn'
 
 export function VillaList() {
@@ -15,9 +16,7 @@ export function VillaList() {
           <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
             Your stay
           </p>
-          <h2 className="mb-4 text-gunmetal">
-            Choose your stay
-          </h2>
+          <SplitReveal as="h2" className="mb-4 text-gunmetal">Choose your stay</SplitReveal>
           <p className="mx-auto max-w-2xl text-gunmetal/70">
             Two quiet, private retreats in Uluwatu. Each villa is fully equipped,
             with a private pool and dedicated support.

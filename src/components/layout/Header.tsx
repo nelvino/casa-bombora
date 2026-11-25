@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
@@ -33,6 +33,8 @@ const navLinks = [
 
 export function Header() {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
   const [pastHeroSection, setPastHeroSection] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuHovered, setMenuHovered] = useState(false);
@@ -50,6 +52,17 @@ export function Header() {
       } else {
         setIsScrolled(false);
       }
+
+      // Hide on scroll down, reveal on scroll up
+      setHeaderHidden(prev => {
+        const y = window.scrollY;
+        const last = lastScrollYRef.current;
+        lastScrollYRef.current = y;
+        if (y <= 80) return false;
+        if (y - last > 4) return true;
+        if (last - y > 4) return false;
+        return prev;
+      });
 
       // Check if we've scrolled past the hero section
       const heroSection = document.getElementById("hero");
@@ -145,7 +158,7 @@ export function Header() {
           isScrolled ? "h-24 bg-transparent" : "h-16 md:h-20 bg-transparent"
         )}
         initial={{ y: -100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
+        animate={{ y: headerHidden && !menuOpen ? "-100%" : 0, opacity: 1 }}
         transition={{ duration: 0.6, ease: [0.25, 0.1, 0.25, 1.0] }}
       >
         <Container className="h-full">

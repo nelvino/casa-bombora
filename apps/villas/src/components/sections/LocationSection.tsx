@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 import { NEARBY_SPOTS } from '@/lib/data/nearby'
 
 function PinIcon({ className }: { className?: string }) {
@@ -35,9 +36,7 @@ export function LocationSection() {
             <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
               The neighbourhood
             </p>
-            <h2 className="mb-4 text-gunmetal">
-              A calm corner of the Bukit Peninsula
-            </h2>
+            <SplitReveal as="h2" className="mb-4 text-gunmetal">A calm corner of the Bukit Peninsula</SplitReveal>
             <p className="mb-6 max-w-xl text-gunmetal/70">
               The villas sit on a quiet residential lane in Pecatu, Uluwatu,
               peaceful and private, yet only about 7 minutes&apos; drive from

@@ -1,5 +1,6 @@
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 
 function Stars() {
   return (
@@ -52,7 +53,7 @@ export function Testimonials() {
           <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
             Guest stories
           </p>
-          <h2 className="mb-4 text-gunmetal">Loved by our guests</h2>
+          <SplitReveal as="h2" className="mb-4 text-gunmetal">Loved by our guests</SplitReveal>
           <p className="mx-auto max-w-2xl text-gunmetal/70">
             A small collection, cared for personally. Here is what staying with
             Casa Bombora feels like.

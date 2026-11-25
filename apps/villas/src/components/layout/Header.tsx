@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils/cn'
+import { gsap, ScrollTrigger, useGSAP, prefersReducedMotion } from '@/lib/gsap'
 // CurrencySwitcher hidden for V1 — prices are not public yet (WhatsApp rates).
 
 const navLinks = [
@@ -64,6 +65,46 @@ export function Header({ isAdmin }: HeaderProps) {
   const pathname = usePathname()
   const hasDarkHero = pathname === '/'
   const [isScrolled, setIsScrolled] = useState(!hasDarkHero)
+  const headerRef = useRef<HTMLElement>(null)
+  const menuOpenRef = useRef(false)
+
+  useEffect(() => {
+    menuOpenRef.current = menuOpen
+    // Never leave the header tucked away while the drawer is open
+    if (menuOpen && headerRef.current) {
+      gsap.to(headerRef.current, { yPercent: 0, duration: 0.3, ease: 'power3.out' })
+    }
+  }, [menuOpen])
+
+  // Slide the header away on scroll-down, bring it back on scroll-up
+  useGSAP(
+    () => {
+      if (prefersReducedMotion() || !headerRef.current) return
+      let shown = true
+      ScrollTrigger.create({
+        start: 'top top',
+        end: 'max',
+        onUpdate(self) {
+          const y = self.scroll()
+          if (y < 120 || menuOpenRef.current) {
+            if (!shown) {
+              shown = true
+              gsap.to(headerRef.current, { yPercent: 0, duration: 0.35, ease: 'power3.out', overwrite: 'auto' })
+            }
+            return
+          }
+          if (self.direction === 1 && shown) {
+            shown = false
+            gsap.to(headerRef.current, { yPercent: -110, duration: 0.35, ease: 'power3.out', overwrite: 'auto' })
+          } else if (self.direction === -1 && !shown) {
+            shown = true
+            gsap.to(headerRef.current, { yPercent: 0, duration: 0.35, ease: 'power3.out', overwrite: 'auto' })
+          }
+        },
+      })
+    },
+    { scope: headerRef }
+  )
 
   useEffect(() => {
     if (!hasDarkHero) {
@@ -100,6 +141,7 @@ export function Header({ isAdmin }: HeaderProps) {
   return (
     <>
       <header
+        ref={headerRef}
         className={cn(
           'fixed left-0 right-0 top-0 z-50 transition-[height] duration-300',
           isScrolled ? 'h-24' : 'h-16',

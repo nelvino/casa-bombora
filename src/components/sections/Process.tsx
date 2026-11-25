@@ -1,6 +1,7 @@
 "use client";
 
 import { Container } from "@/components/ui/Container";
+import { SplitReveal } from "@/components/ui/SplitReveal";
 import { motion } from "framer-motion";
 import { CheckCircle } from "lucide-react";
 import { useScrollAnimation, fadeInUpVariants } from "@/hooks/useScrollAnimation";
@@ -93,7 +94,7 @@ export function Process() {
               className="text-3xl md:text-4xl lg:text-5xl font-serif mb-4"
               variants={fadeInUpVariants}
             >
-              Our <span className="text-blue-green">Process</span>
+              <SplitReveal as="span">Our <span className="text-blue-green">Process</span></SplitReveal>
             </motion.h2>
             <motion.p 
               className="text-lg text-gunmetal/80"

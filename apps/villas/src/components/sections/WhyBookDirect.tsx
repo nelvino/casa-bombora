@@ -1,5 +1,6 @@
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
+import { SplitReveal } from '@/components/ui/SplitReveal'
 
 const reasons = [
   {
@@ -28,9 +29,7 @@ export function WhyBookDirect() {
           <p className="mb-3 font-sans text-sm uppercase tracking-widest text-blue-green">
             Why us
           </p>
-          <h2 className="mb-4">
-            Why book direct?
-          </h2>
+          <SplitReveal as="h2" className="mb-4">Why book direct?</SplitReveal>
           <p className="mx-auto max-w-2xl text-alabaster/70">
             Skip the noise of the big platforms. Booking here is simpler, faster, and fully supported.
           </p>
