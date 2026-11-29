@@ -12,6 +12,7 @@ import {
   monthlyProjections,
   parseLocalDate,
   paymentTimeline,
+  villaTypeLabel,
   yearlyProjections,
 } from "@/lib/admin/calc";
 import { PaymentChart } from "@/components/admin/charts/PaymentChart";
@@ -68,6 +69,11 @@ export default async function ProposalPage({ params }: { params: { slug: string 
       </header>
 
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6">
+        {project.status === "draft" && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-center text-sm font-medium text-amber-800">
+            Draft proposal — figures may change before it's final.
+          </div>
+        )}
         <div className="text-center">
           <p className="text-sm uppercase tracking-[0.25em] text-gunmetal/50">
             Prepared for {project.customerName || "you"} · {dateFmt}
@@ -76,7 +82,7 @@ export default async function ProposalPage({ params }: { params: { slug: string 
             {project.projectName}
           </h1>
           <p className="mt-2 text-gunmetal/70">
-            {project.villaCount}× {project.villaType.replace(/-/g, " ")} in Uluwatu, Bali ·{" "}
+            {project.villaCount}× {villaTypeLabel(project.villaType)} in Uluwatu, Bali ·{" "}
             {project.buildMonths}-month build
           </p>
         </div>
@@ -127,7 +133,7 @@ export default async function ProposalPage({ params }: { params: { slug: string 
                   <th className="py-2 pr-4 font-medium">Construction</th>
                   <th className="py-2 pr-4 font-medium">Other costs</th>
                   <th className="py-2 pr-4 font-medium">Due</th>
-                  <th className="py-2 font-medium">Paid to date</th>
+                  <th className="py-2 font-medium">Scheduled to date</th>
                 </tr>
               </thead>
               <tbody>

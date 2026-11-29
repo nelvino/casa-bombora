@@ -24,6 +24,7 @@ export function ProjectEditor({ initial }: { initial: Project }) {
   const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
+  const inFlight = useRef(false);
   const latest = useRef(project);
   latest.current = project;
 
@@ -47,27 +48,58 @@ export function ProjectEditor({ initial }: { initial: Project }) {
     { dependencies: [tab] },
   );
 
-  // Debounced auto-save — graphs/tables react instantly from local state.
-  useEffect(() => {
-    if (!dirty.current) return;
-    const t = setTimeout(async () => {
-      dirty.current = false;
-      if (hasBlockingErrors(validateProject(latest.current))) {
-        setSave("invalid");
-        return;
-      }
-      setSave("saving");
-      const { id, createdAt, updatedAt, ...body } = latest.current;
+  // Single-flight save — if a PATCH is already running this is a no-op and
+  // the next debounced pass persists whatever changed in the meantime.
+  async function persist(keepalive = false) {
+    if (inFlight.current) return;
+    dirty.current = false;
+    if (hasBlockingErrors(validateProject(latest.current))) {
+      setSave("invalid");
+      return;
+    }
+    inFlight.current = true;
+    setSave("saving");
+    const { id, createdAt, updatedAt, ...body } = latest.current;
+    try {
       const res = await fetch(`/api/admin/projects/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        keepalive,
       });
       setSave(res.ok ? "saved" : "error");
+    } catch {
+      setSave("error");
+    } finally {
+      inFlight.current = false;
       setTimeout(() => setSave((s) => (s === "saved" ? "idle" : s)), 2000);
-    }, 800);
+    }
+  }
+
+  // Debounced auto-save — graphs/tables react instantly from local state.
+  useEffect(() => {
+    if (!dirty.current) return;
+    const t = setTimeout(() => persist(), 800);
     return () => clearTimeout(t);
   }, [project]);
+
+  // Last-chance flush when the tab is closed/navigated mid-edit.
+  useEffect(() => {
+    const flush = () => {
+      if (dirty.current && !inFlight.current) {
+        dirty.current = false;
+        const { id, createdAt, updatedAt, ...body } = latest.current;
+        fetch(`/api/admin/projects/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   const shareUrl = `/p/${project.slug}`;
 

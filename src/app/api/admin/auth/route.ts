@@ -28,8 +28,14 @@ export async function POST(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
+  const token = createSession(user);
+  if (!token)
+    return NextResponse.json(
+      { error: "session_unavailable", detail: "ADMIN_SESSION_SECRET is not configured" },
+      { status: 503 },
+    );
   const res = NextResponse.json({ ok: true, user });
-  res.cookies.set(sessionCookie(createSession(user)));
+  res.cookies.set(sessionCookie(token));
   return res;
 }
 

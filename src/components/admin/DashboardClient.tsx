@@ -24,6 +24,7 @@ interface Row {
 export function DashboardClient({ projects }: { projects: Row[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -41,18 +42,32 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
 
   async function createProject() {
     setBusy(true);
-    const res = await fetch("/api/admin/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    const p = await res.json();
-    router.push(`/admin/projects/${p.id}`);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(res.status === 403 ? "Your account is read-only." : body.error ?? "Create failed");
+        return;
+      }
+      router.push(`/admin/projects/${body.id}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string, name: string) {
     if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
-    await fetch(`/api/admin/projects/${id}`, { method: "DELETE" });
+    setError(null);
+    const res = await fetch(`/api/admin/projects/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setError(res.status === 403 ? "Your account is read-only." : "Delete failed");
+      return;
+    }
     router.refresh();
   }
 
@@ -68,6 +83,12 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
           <Plus className="h-4 w-4" /> New project
         </button>
       </div>
+
+      {error && (
+        <p className="border-b border-gunmetal/10 bg-red-50 px-5 py-2.5 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       {projects.length === 0 ? (
         <p className="px-5 py-10 text-center text-sm text-gunmetal/50">

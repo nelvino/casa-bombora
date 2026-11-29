@@ -270,15 +270,78 @@ export function validateProject(p: Project): Issue[] {
   });
   if (!(r.years >= 1)) err("returns", "Projection needs at least 1 year");
   if (r.annualGrowthPct <= -50) warn("returns", `Annual growth of ${r.annualGrowthPct}% seems extreme`);
-  const y1gross = (r.nightlyRate * (r.occupancyPct / 100)) * 360;
-  if (annualExpenses(r) > y1gross * 0.8 && y1gross > 0)
+  const units = Math.max(1, p.villaCount || 1);
+  const y1gross = (r.nightlyRate * (r.occupancyPct / 100)) * 360 * units;
+  if (annualExpenses(r) * units > y1gross * 0.8 && y1gross > 0)
     warn("returns", "Operating expenses are over 80% of projected gross revenue — check the numbers");
+  if (y1gross > 0 && revenueWaterfall(y1gross, r, annualExpenses(r) * units).net < 0)
+    warn("returns", "Year-1 owner net is negative — fees and costs exceed projected revenue");
 
   return issues;
 }
 
 export function hasBlockingErrors(issues: Issue[]): boolean {
   return issues.some((i) => i.level === "error");
+}
+
+/**
+ * Whitelists + type-checks a request body into a safe Partial<Project>.
+ * Everything else — including id/createdAt/updatedAt — is dropped, so a
+ * crafted PATCH/POST can't inject foreign keys, wrong-typed fields, or
+ * lifecycle timestamps.
+ */
+export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const str = (v: unknown): v is string => typeof v === "string";
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null;
+
+  for (const k of ["customerName", "projectName", "villaType", "startDate", "slug"] as const)
+    if (str(src[k])) out[k] = src[k];
+  for (const k of ["landColor", "buildColor"] as const) if (str(src[k])) out[k] = src[k];
+  if (src.status === "draft" || src.status === "active" || src.status === "archived")
+    out.status = src.status;
+  for (const k of ["villaCount", "landCost", "buildCost", "buildMonths"] as const)
+    if (num(src[k])) out[k] = src[k];
+
+  const isStep = (s: unknown): boolean =>
+    isObj(s) && num(s.month) && num(s.percent);
+  for (const k of ["landPlan", "buildPlan"] as const)
+    if (Array.isArray(src[k]) && src[k].every(isStep)) out[k] = src[k];
+
+  const isExtra = (e: unknown): boolean =>
+    isObj(e) &&
+    str(e.id) && str(e.label) && str(e.category) && num(e.amount) && num(e.month) &&
+    (e.color === undefined || str(e.color));
+  if (Array.isArray(src.extraCosts) && src.extraCosts.every(isExtra)) out.extraCosts = src.extraCosts;
+
+  const STATUSES = ["not-started", "in-progress", "done"];
+  const isPhase = (ph: unknown): boolean =>
+    isObj(ph) && str(ph.id) && str(ph.name) && str(ph.color) &&
+    num(ph.startMonth) && num(ph.durationMonths) &&
+    STATUSES.includes(ph.status as string) && str(ph.notes) &&
+    (ph.dueDate === undefined || str(ph.dueDate));
+  if (Array.isArray(src.phases) && src.phases.every(isPhase)) out.phases = src.phases;
+
+  if (isObj(src.revenue)) {
+    const r = src.revenue;
+    const isExpense = (e: unknown): boolean =>
+      isObj(e) && str(e.id) && str(e.name) && num(e.monthly);
+    const numeric = [
+      "nightlyRate", "occupancyPct", "annualGrowthPct",
+      "otaFeePct", "managementFeePct", "pb1Pct", "years",
+    ] as const;
+    if (
+      numeric.every((k) => num(r[k])) &&
+      Array.isArray(r.expenses) && r.expenses.every(isExpense)
+    ) {
+      out.revenue = src.revenue;
+    }
+  }
+  return out as Partial<Project>;
 }
 
 function round1(n: number): number {
@@ -522,21 +585,32 @@ export function migrateProject(raw: Project): Project {
   const revenue = migrateRevenue(raw);
   const legacy = (raw as unknown as { paymentPlan?: { month: number; percent: number }[] })
     .paymentPlan;
+  // Base fields every stored doc must have — docs written before a field
+  // existed (phases, extraCosts, villaCount, colors) get sane defaults.
+  const base = {
+    ...raw,
+    revenue,
+    villaCount: raw.villaCount ?? 1,
+    landCost: raw.landCost ?? 0,
+    buildCost: raw.buildCost ?? 0,
+    buildMonths: raw.buildMonths ?? 12,
+    phases: Array.isArray(raw.phases) ? raw.phases : [],
+    extraCosts: Array.isArray(raw.extraCosts) ? raw.extraCosts : [],
+  };
+  const out = { ...base } as Project & { paymentPlan?: unknown };
   if (Array.isArray(raw.landPlan) && Array.isArray(raw.buildPlan)) {
     // already new-shaped — just sanitise float noise on the percents
     const clean = (s: { month: number; percent: number }) => ({
       month: Math.round(s.month),
       percent: Math.round(s.percent * 100) / 100,
     });
-    return { ...raw, revenue, landPlan: raw.landPlan.map(clean), buildPlan: raw.buildPlan.map(clean) };
+    out.landPlan = raw.landPlan.map(clean);
+    out.buildPlan = raw.buildPlan.map(clean);
+  } else {
+    const plan = (legacy ?? []).map((s) => ({ month: s.month, percent: s.percent }));
+    out.landPlan = base.landCost > 0 ? plan.map((s) => ({ ...s })) : [];
+    out.buildPlan = base.buildCost > 0 ? plan : [];
   }
-  const plan = (legacy ?? []).map((s) => ({ month: s.month, percent: s.percent }));
-  const out = {
-    ...raw,
-    revenue,
-    landPlan: raw.landCost > 0 ? plan.map((s) => ({ ...s })) : [],
-    buildPlan: raw.buildCost > 0 ? plan : [],
-  } as Project & { paymentPlan?: unknown };
   delete out.paymentPlan;
   return out;
 }
@@ -586,3 +660,9 @@ export const VILLA_TYPES = [
   { value: "mezzanine", label: "Mezzanine" },
   { value: "custom", label: "Custom" },
 ];
+
+/** Friendly label for a villaType value — custom/unknown values pass through. */
+export function villaTypeLabel(value: string): string {
+  if (!value) return "Villa";
+  return VILLA_TYPES.find((t) => t.value === value && t.value !== "custom")?.label ?? value;
+}

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { firebaseAdminEnabled } from "./firebaseAdmin";
 
 /**
  * Auth foundation.
@@ -25,16 +26,26 @@ interface SessionPayload {
 const COOKIE_NAME = "cb_admin";
 const SESSION_DAYS = 7;
 
-// TODO(firebase): replace with Firebase Auth — kept flat so the swap is a
-// one-function change. Override via env ADMIN_USERS as JSON.
+// Fallback account for local dev only. Once Firebase is configured in
+// production this is disabled — Google sign-in + the admins collection or
+// an explicit ADMIN_USERS env are the only ways in.
 const HARDCODED_USERS: (AdminUser & { password: string })[] = [
   { email: "admin@casabombora.com", name: "Admin", role: "admin", password: "bombora2026" },
 ];
 
 function users(): (AdminUser & { password: string })[] {
-  try {
-    if (process.env.ADMIN_USERS) return JSON.parse(process.env.ADMIN_USERS);
-  } catch {}
+  if (process.env.ADMIN_USERS) {
+    try {
+      return JSON.parse(process.env.ADMIN_USERS);
+    } catch {
+      // Misconfigured env must NOT silently enable the fallback account.
+      console.error("[admin] ADMIN_USERS is set but invalid JSON — no password users active");
+      return [];
+    }
+  }
+  // No explicit user list: hardcoded account only outside production, or
+  // when Firebase isn't configured (pure local/JSON mode).
+  if (process.env.NODE_ENV === "production" && firebaseAdminEnabled()) return [];
   return HARDCODED_USERS;
 }
 
@@ -63,8 +74,13 @@ const SECURETOKEN_CERT_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 let _certs: Record<string, string> | null = null;
 let _certsAt = 0;
+// kids that produced a cert miss — negative-cached 10 min so a bogus-kid
+// flood can't force a cert fetch per request.
+const _kidMisses = new Map<string, number>();
 
 async function googleCert(kid: string): Promise<string | null> {
+  const missed = _kidMisses.get(kid);
+  if (missed && Date.now() - missed < 600_000) return null;
   if (!_certs || Date.now() - _certsAt > 3600_000 || !(kid in _certs)) {
     try {
       const r = await fetch(SECURETOKEN_CERT_URL, { cache: "no-store" });
@@ -75,7 +91,12 @@ async function googleCert(kid: string): Promise<string | null> {
       return null;
     }
   }
-  return _certs?.[kid] ?? null;
+  if (!(_certs && kid in _certs)) {
+    _kidMisses.set(kid, Date.now());
+    return null;
+  }
+  _kidMisses.delete(kid);
+  return _certs[kid];
 }
 
 /**
@@ -152,15 +173,26 @@ export async function userFromIdToken(idToken: string): Promise<IdTokenAuthResul
   }
 }
 
-function secret(): string {
-  return process.env.ADMIN_SESSION_SECRET || "dev-only-secret-change-me";
+function secret(): string | null {
+  const s = process.env.ADMIN_SESSION_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") {
+    // Fail closed — a predictable secret lets anyone mint admin sessions.
+    console.error("[admin] ADMIN_SESSION_SECRET is not set in production — sessions disabled");
+    return null;
+  }
+  return "dev-only-secret-change-me";
 }
 
-function sign(data: string): string {
-  return crypto.createHmac("sha256", secret()).update(data).digest("base64url");
+function sign(data: string): string | null {
+  const s = secret();
+  if (!s) return null;
+  return crypto.createHmac("sha256", s).update(data).digest("base64url");
 }
 
-export function createSession(user: AdminUser): string {
+export function createSession(user: AdminUser): string | null {
+  const sig = sign("");
+  if (sig === null) return null;
   const payload: SessionPayload = {
     ...user,
     exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
@@ -173,7 +205,9 @@ export function verifySession(token: string | undefined): AdminUser | null {
   if (!token) return null;
   const [data, sig] = token.split(".");
   if (!data || !sig) return null;
-  const expected = Buffer.from(sign(data));
+  const signed = sign(data);
+  if (signed === null) return null;
+  const expected = Buffer.from(signed);
   const actual = Buffer.from(sig);
   if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual))
     return null;
@@ -203,4 +237,29 @@ export const SESSION_COOKIE_NAME = COOKIE_NAME;
 /** Server-side: current admin user from the request cookie, or null. */
 export function currentUser(): AdminUser | null {
   return verifySession(cookies().get(COOKIE_NAME)?.value);
+}
+
+/**
+ * Like currentUser() but for write paths — additionally re-reads the
+ * admins/{email} doc so a demoted admin loses write access immediately
+ * instead of riding the baked-in cookie role for up to 7 days. If the
+ * lookup fails, the cookie role is kept (don't lock out on a Firestore
+ * hiccup).
+ */
+export async function requireWriter(): Promise<AdminUser | null> {
+  const u = currentUser();
+  if (!u || u.role !== "admin") return null;
+  if (firebaseAdminEnabled()) {
+    try {
+      const { adminDb } = await import("./firebaseAdmin");
+      const snap = await (await adminDb())
+        .collection("admins")
+        .doc(u.email.toLowerCase())
+        .get();
+      if (snap.exists && snap.data()?.role !== "admin") return null;
+    } catch (e) {
+      console.error("[admin] role re-check failed, keeping cookie role:", e);
+    }
+  }
+  return u;
 }

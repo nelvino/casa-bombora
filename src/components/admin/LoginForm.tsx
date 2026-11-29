@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { signInWithPopup } from "firebase/auth";
 import { clientAuth, googleProvider } from "@/lib/firebase/client";
 
 export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
@@ -43,10 +42,18 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     setLoading(true);
     setError("");
     try {
+      // Loaded on demand so the ~100KB firebase/auth chunk only ships when
+      // someone actually clicks the Google button.
+      const { signInWithPopup } = await import("firebase/auth");
       const result = await signInWithPopup(clientAuth(), googleProvider);
       const idToken = await result.user.getIdToken();
       await exchange({ idToken });
     } catch (e) {
+      const code_ = (e as { code?: string })?.code;
+      if (code_ === "auth/popup-closed-by-user" || code_ === "auth/cancelled-popup-request") {
+        setLoading(false);
+        return;
+      }
       const messages: Record<string, string> = {
         unconfigured:
           "Google sign-in isn't configured on the server — check FIREBASE_SERVICE_ACCOUNT in the env settings.",

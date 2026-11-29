@@ -7,11 +7,11 @@ rules_version = '2';
 //   admins/{email}   — { role: "admin" | "viewer" }  (server reads this to
 //                      decide who gets an admin session; write via console
 //                      or admin SDK only)
-//   projects/{id}    — sales proposals. All writes go through firebase-admin
-//                      (service account bypasses rules anyway); reads are
-//                      public ONLY by slug — the /p/<slug> proposal page is
-//                      intentionally shareable, so project docs are readable
-//                      by anyone holding the unguessable slug/id.
+//   projects/{id}    — sales proposals. NO client access at all: reads go
+//                      through the Admin SDK on the server (proposal pages
+//                      resolve by slug server-side), so an unguessable slug
+//                      is the only way to see a proposal — listing the whole
+//                      collection is impossible.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,10 +25,8 @@ service cloud.firestore {
     }
 
     match /projects/{id} {
-      // Proposal docs are read by anyone who has the link (/p/<slug>).
-      // All mutations go through the Admin SDK (API routes) — never the client.
-      allow read: if true;
-      allow write: if false;
+      // Server-only — Admin SDK bypasses rules, clients get nothing.
+      allow read, write: if false;
     }
   }
 }

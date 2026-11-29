@@ -42,7 +42,8 @@ export function ReturnsTab({
 
   const y1 = yearly[0];
   const payback = yearly.find((y) => y.recoveredPct >= 100);
-  const waterfall = y1 ? revenueWaterfall(y1.gross, r, annualExpenses(r)) : null;
+  const units = Math.max(1, project.villaCount || 1);
+  const waterfall = y1 ? revenueWaterfall(y1.gross, r, annualExpenses(r) * units) : null;
   const opexMonthly = monthlyExpenses(r);
 
   const scenarios: { key: RevenueScenario; label: string; hint: string }[] = [
@@ -233,13 +234,18 @@ export function ReturnsTab({
               variant="footer"
             />
           </div>
-          <p className="mt-3 text-xs text-gunmetal/50">
-            PB1 is calculated as tax included in gross revenue (gross × {r.pb1Pct} ÷{" "}
-            {100 + r.pb1Pct}).
-          </p>
+          {r.pb1Pct > 0 && (
+            <p className="mt-3 text-xs text-gunmetal/50">
+              PB1 is calculated as tax included in gross revenue (gross × {r.pb1Pct} ÷{" "}
+              {100 + r.pb1Pct}).
+            </p>
+          )}
         </Card>
 
-        <Card title="Monthly operating costs">
+        <Card
+          title="Monthly operating costs"
+          action={units > 1 ? <span className="text-xs text-gunmetal/50">per villa</span> : undefined}
+        >
           <div className="mb-3 grid grid-cols-2 gap-3">
             <div className="rounded-lg bg-gunmetal/5 px-4 py-3 text-center">
               <div className="text-xs uppercase tracking-wide text-gunmetal/50">Monthly</div>
@@ -250,6 +256,12 @@ export function ReturnsTab({
               <div className="font-serif text-xl text-gunmetal">{fmtMoney(annualExpenses(r))}</div>
             </div>
           </div>
+          {units > 1 && (
+            <p className="mb-3 rounded-lg bg-gunmetal/5 px-3 py-2 text-xs text-gunmetal/60">
+              Costs are entered per villa — the project has {units} villas, so totals are
+              multiplied by {units} ({fmtMoney(annualExpenses(r) * units)}/yr).
+            </p>
+          )}
           <div className="space-y-2">
             {r.expenses.map((e, i) => (
               <div key={e.id} className="grid grid-cols-[1fr_110px_auto] items-center gap-2">

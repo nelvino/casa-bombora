@@ -1,11 +1,11 @@
-import { projects } from "@/lib/admin/store";
+import { listProjects } from "@/lib/admin/store";
 import { grandTotal, fmtMoney, fmtCompact, yearlyProjections } from "@/lib/admin/calc";
 import { DashboardClient } from "@/components/admin/DashboardClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboard() {
-  const list = await projects.list();
+  const list = await listProjects();
   const pipeline = list.reduce((s, p) => s + grandTotal(p), 0);
   const avgRoi =
     list.length > 0

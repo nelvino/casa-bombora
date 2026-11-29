@@ -252,7 +252,7 @@ export function StagesTab({
         />
       </Card>
 
-      <Modal open={!!editing} onClose={saveEditing} title={editing?.name ?? "Phase"}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.name ?? "Phase"}>
         {editing && (
           <div className="space-y-4">
             <Field label="Name">
@@ -350,12 +350,20 @@ export function StagesTab({
               >
                 <Trash2 className="h-4 w-4" /> Delete phase
               </button>
-              <button
-                onClick={saveEditing}
-                className="rounded-lg bg-gunmetal px-4 py-2 text-sm font-medium text-alabaster hover:bg-gunmetal/90"
-              >
-                Done
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setEditing(null)}
+                  className="rounded-lg border border-gunmetal/15 px-4 py-2 text-sm text-gunmetal/70 hover:bg-gunmetal/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveEditing}
+                  className="rounded-lg bg-gunmetal px-4 py-2 text-sm font-medium text-alabaster hover:bg-gunmetal/90"
+                >
+                  Save
+                </button>
+              </div>
             </div>
           </div>
         )}

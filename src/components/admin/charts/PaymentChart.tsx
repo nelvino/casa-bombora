@@ -210,7 +210,7 @@ export function PaymentChart({
             fill="#2f8f83"
             style={morph({ cx: x(i), cy: yCum(s.cumulative) })}
           >
-            <title>{`${s.label} — paid to date ${fmtCompact(s.cumulative)}`}</title>
+            <title>{`${s.label} — scheduled to date ${fmtCompact(s.cumulative)}`}</title>
           </circle>
         ))}
         <text x={W - padR} y={padT - 4} textAnchor="end" fontSize="11" fill="#2f8f83" fontWeight="600">
@@ -281,7 +281,7 @@ export function PaymentChart({
                   : []),
                 { label: "Due this month", value: fmtMoney(slices[hover].total), color: "#1d2632" },
                 {
-                  label: "Paid to date",
+                  label: "Scheduled to date",
                   value: fmtMoney(slices[hover].cumulative),
                   color: "#2f8f83",
                 },

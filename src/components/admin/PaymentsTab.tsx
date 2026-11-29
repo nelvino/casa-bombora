@@ -221,7 +221,7 @@ export function PaymentsTab({
                 </th>
                 <th className="py-2 pr-4 font-medium">One-off costs</th>
                 <th className="py-2 pr-4 font-medium">Total due</th>
-                <th className="py-2 font-medium">Paid to date</th>
+                <th className="py-2 font-medium">Scheduled to date</th>
               </tr>
             </thead>
             <tbody>

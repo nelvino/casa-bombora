@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/admin/auth";
-import { projects } from "@/lib/admin/store";
+import { listProjects } from "@/lib/admin/store";
 import { phaseAlerts } from "@/lib/admin/calc";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 import { NotificationsBell } from "@/components/admin/NotificationsBell";
@@ -19,7 +19,7 @@ export default async function AdminPanelLayout({
   const user = currentUser();
   if (!user) redirect("/admin/login");
 
-  const all = await projects.list();
+  const all = await listProjects();
   const notifications = all
     .flatMap((p) =>
       phaseAlerts(p).map((a) => ({

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { promises as fs } from "fs";
 import path from "path";
 import type { Project } from "./types";
@@ -24,20 +25,36 @@ const COLLECTION = "projects";
 // ——— Local JSON file backend ———
 
 let writeQueue: Promise<unknown> = Promise.resolve();
+/** set when projects.json exists but can't be parsed — writes then refuse */
+let corrupt = false;
 
 async function readAll(): Promise<Project[]> {
   try {
     const raw = await fs.readFile(DATA_FILE, "utf8");
+    corrupt = false;
     return (JSON.parse(raw) as Project[]).map(migrateProject);
-  } catch {
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    // A corrupt file returns [] but poisons writes — overwriting it would
+    // silently destroy recoverable data.
+    corrupt = true;
+    console.error("[admin] projects.json unreadable:", e);
     return [];
   }
 }
 
-async function writeAll(projects: Project[]): Promise<void> {
-  const task = writeQueue.then(() =>
-    fs.writeFile(DATA_FILE, JSON.stringify(projects, null, 2)),
-  );
+/** Serialised read-modify-write — no two mutations can interleave. */
+async function mutate<T>(
+  fn: (all: Project[]) => { next: Project[]; result: T },
+): Promise<T> {
+  const task = writeQueue.then(async () => {
+    if (corrupt) throw new Error("projects.json is corrupt — refusing to overwrite");
+    const all = await readAll();
+    if (corrupt) throw new Error("projects.json is corrupt — refusing to overwrite");
+    const { next, result } = fn(all);
+    await fs.writeFile(DATA_FILE, JSON.stringify(next, null, 2));
+    return result;
+  });
   writeQueue = task.catch(() => {});
   return task;
 }
@@ -56,28 +73,31 @@ class JsonFileStore implements ProjectsRepo {
     return (await readAll()).find((p) => p.slug === slug) ?? null;
   }
 
-  async create(project: Project) {
-    const all = await readAll();
-    all.push(project);
-    await writeAll(all);
-    return project;
+  create(project: Project) {
+    return mutate((all) => ({ next: [...all, project], result: project }));
   }
 
-  async update(id: string, patch: Partial<Project>) {
-    const all = await readAll();
-    const i = all.findIndex((p) => p.id === id);
-    if (i === -1) return null;
-    all[i] = { ...all[i], ...patch, id, updatedAt: new Date().toISOString() };
-    await writeAll(all);
-    return all[i];
+  update(id: string, patch: Partial<Project>) {
+    return mutate((all) => {
+      const i = all.findIndex((p) => p.id === id);
+      if (i === -1) return { next: all, result: null };
+      const updated = {
+        ...all[i],
+        ...patch,
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [...all];
+      next[i] = updated;
+      return { next, result: updated as Project };
+    });
   }
 
-  async remove(id: string) {
-    const all = await readAll();
-    const next = all.filter((p) => p.id !== id);
-    if (next.length === all.length) return false;
-    await writeAll(next);
-    return true;
+  remove(id: string) {
+    return mutate((all) => {
+      const next = all.filter((p) => p.id !== id);
+      return { next, result: next.length !== all.length };
+    });
   }
 }
 
@@ -139,16 +159,20 @@ class FirestoreStore implements ProjectsRepo {
   async update(id: string, patch: Partial<Project>) {
     const col = await this.col();
     const ref = col.doc(id);
-    const existing = await ref.get();
-    if (!existing.exists) return null;
-    const updated = {
-      ...migrateProject(existing.data() as Project),
-      ...patch,
-      id,
-      updatedAt: new Date().toISOString(),
-    };
-    await ref.set(updated);
-    return updated;
+    // Read + write inside a transaction so concurrent edits can't
+    // silently clobber each other's fields.
+    return (await firestore()).runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const updated = {
+        ...migrateProject(snap.data() as Project),
+        ...patch,
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      tx.set(ref, updated);
+      return updated;
+    });
   }
 
   async remove(id: string) {
@@ -163,22 +187,34 @@ class FirestoreStore implements ProjectsRepo {
 /**
  * Wraps Firestore so any runtime failure (bad credential, network, rules)
  * falls back to the local JSON store instead of crashing the request.
- * Once a call fails, every subsequent call uses the fallback for the
- * lifetime of the process — the admin stays up, data may look empty,
- * and the error is logged for diagnosis.
+ *
+ * READS degrade to the fallback so the panel stays viewable. WRITES are
+ * always attempted against the primary and re-thrown on failure — persisting
+ * to a different backend than the one reads will later recover to would
+ * silently lose data. A successful primary call also clears the broken flag,
+ * so the store self-heals after transient failures.
  */
 class ResilientRepo implements ProjectsRepo {
   private primary = new FirestoreStore();
   private fallback = new JsonFileStore();
   private broken = false;
 
-  private async run<T>(op: (r: ProjectsRepo) => Promise<T>): Promise<T> {
-    if (this.broken) return op(this.fallback);
+  private async run<T>(
+    op: (r: ProjectsRepo) => Promise<T>,
+    write = false,
+  ): Promise<T> {
     try {
-      return await op(this.primary);
+      const res = await op(this.primary);
+      if (this.broken) {
+        this.broken = false;
+        console.error("[admin] Firestore recovered — back on primary store");
+      }
+      return res;
     } catch (e) {
-      console.error("[admin] Firestore failed — falling back to JSON store:", e);
+      if (!this.broken)
+        console.error("[admin] Firestore failed — reads fall back to JSON store:", e);
       this.broken = true;
+      if (write) throw e;
       return op(this.fallback);
     }
   }
@@ -193,16 +229,23 @@ class ResilientRepo implements ProjectsRepo {
     return this.run((r) => r.getBySlug(slug));
   }
   create(project: Project) {
-    return this.run((r) => r.create(project));
+    return this.run((r) => r.create(project), true);
   }
   update(id: string, patch: Partial<Project>) {
-    return this.run((r) => r.update(id, patch));
+    return this.run((r) => r.update(id, patch), true);
   }
   remove(id: string) {
-    return this.run((r) => r.remove(id));
+    return this.run((r) => r.remove(id), true);
   }
 }
 
 export const projects: ProjectsRepo = firebaseAdminEnabled()
   ? new ResilientRepo()
   : new JsonFileStore();
+
+/**
+ * React request-memoized list — server components calling this during the
+ * same request share one backend round-trip (layout + dashboard page both
+ * need it).
+ */
+export const listProjects = cache(() => projects.list());
