@@ -5,15 +5,23 @@ import {
   sessionCookie,
   userFromIdToken,
   verifyCredentials,
+  type AdminUser,
 } from "@/lib/admin/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const { email, password, idToken } = await req.json().catch(() => ({}));
-  const user = idToken
-    ? await userFromIdToken(String(idToken))
-    : verifyCredentials(String(email ?? ""), String(password ?? ""));
+  let user: AdminUser | null = null;
+  if (idToken) {
+    const result = await userFromIdToken(String(idToken));
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: 401 });
+    }
+    user = result.user;
+  } else {
+    user = verifyCredentials(String(email ?? ""), String(password ?? ""));
+  }
   if (!user) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }

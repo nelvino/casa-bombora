@@ -315,8 +315,8 @@ function PlanEditor({
       }
     >
       <p className="mb-3 text-xs text-gunmetal/50">
-        % of the {baseName} ({fmtMoney(base)}) due each month. Must total 100% — inputs are capped
-        at what&apos;s remaining.
+        % of the {baseName} ({fmtMoney(base)}) due each month. Must total 100% — going over is
+        highlighted, not blocked.
       </p>
       <div className="space-y-2">
         {plan.length === 0 && (
@@ -324,37 +324,37 @@ function PlanEditor({
             No installments yet
           </p>
         )}
-        {plan.map((s, i) => {
-          const remaining = round2(Math.max(0, 100 - (totalPct - s.percent)));
-          return (
-            <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-              <Field label={`Month — ${monthLabel(startDate, s.month)}`}>
-                <input
-                  type="number"
-                  min={0}
-                  max={maxMonth}
-                  className={inputCls}
-                  value={s.month}
-                  onChange={(e) =>
-                    setStep(i, { month: Math.min(maxMonth, Math.max(0, +e.target.value || 0)) })
-                  }
-                />
-              </Field>
-              <Field label={remaining < s.percent ? `% due — max ${round2(remaining)}%` : "% due"}>
-                <input
-                  type="number"
-                  min={0}
-                  max={remaining}
-                  step={0.5}
-                  className={inputCls}
-                  value={s.percent}
-                  onChange={(e) =>
-                    setStep(i, {
-                      percent: Math.min(remaining, Math.max(0, +e.target.value || 0)),
-                    })
-                  }
-                />
-              </Field>
+        {(() => {
+          let cumulative = 0;
+          return plan.map((s, i) => {
+            cumulative = round2(cumulative + s.percent);
+            const over = cumulative > 100.005;
+            return (
+              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                <Field label={`Month — ${monthLabel(startDate, s.month)}`}>
+                  <input
+                    type="number"
+                    min={0}
+                    className={inputCls}
+                    value={s.month}
+                    onChange={(e) => setStep(i, { month: Math.max(0, +e.target.value || 0) })}
+                  />
+                </Field>
+                <Field
+                  label={over ? `% due — over 100% (running ${cumulative}%)` : "% due"}
+                  error={over}
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    className={`${inputCls} ${over ? "border-red-400 bg-red-50 text-red-700 focus:border-red-500" : ""}`}
+                    value={s.percent}
+                    onChange={(e) =>
+                      setStep(i, { percent: Math.max(0, +e.target.value || 0) })
+                    }
+                  />
+                </Field>
               <button
                 onClick={() => onChange(plan.filter((_, j) => j !== i))}
                 className="mb-1 rounded-lg p-2 text-gunmetal/40 hover:bg-red-50 hover:text-red-600"
@@ -364,7 +364,8 @@ function PlanEditor({
               </button>
             </div>
           );
-        })}
+          });
+        })()}
         <button
           onClick={() => {
             const used = new Set(plan.map((s) => s.month));

@@ -15,14 +15,16 @@ export function Field({
   label,
   children,
   className,
+  error,
 }: {
   label: string;
   children: React.ReactNode;
   className?: string;
+  error?: boolean;
 }) {
   return (
     <div className={className}>
-      <label className={labelCls}>{label}</label>
+      <label className={`${labelCls} ${error ? "text-red-600" : ""}`}>{label}</label>
       {children}
     </div>
   );

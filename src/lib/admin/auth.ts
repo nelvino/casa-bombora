@@ -46,24 +46,46 @@ export function verifyCredentials(email: string, password: string): AdminUser | 
   return { email: u.email, name: u.name, role: u.role };
 }
 
+export type IdTokenAuthResult =
+  | { user: AdminUser }
+  | { error: "unconfigured" | "invalid_token" | "not_admin" | "backend_error" };
+
 /**
  * Firebase path: verify a client ID token, then resolve the user's role from
  * the `admins` Firestore collection (doc id = email, field `role`).
  * Unknown users get no session — add their email as an `admins` doc.
+ * Returns typed errors so the UI can say WHY a sign-in was rejected.
  */
-export async function userFromIdToken(idToken: string): Promise<AdminUser | null> {
+export async function userFromIdToken(idToken: string): Promise<IdTokenAuthResult> {
+  const { adminAuth, adminDb, firebaseAdminEnabled } = await import("./firebaseAdmin");
+  if (!firebaseAdminEnabled()) return { error: "unconfigured" };
+
+  let email: string | undefined;
+  let name: string | undefined;
   try {
-    const { adminAuth, adminDb, firebaseAdminEnabled } = await import("./firebaseAdmin");
-    if (!firebaseAdminEnabled()) return null;
     const decoded = await (await adminAuth()).verifyIdToken(idToken);
-    const email = decoded.email;
-    if (!email) return null;
-    const snap = await (await adminDb()).collection("admins").doc(email.toLowerCase()).get();
-    if (!snap.exists) return null;
+    email = decoded.email;
+    name = decoded.name;
+  } catch (e) {
+    console.error("[admin] ID token verification failed:", e);
+    return { error: "invalid_token" };
+  }
+  if (!email) return { error: "invalid_token" };
+
+  try {
+    const snap = await (await adminDb())
+      .collection("admins")
+      .doc(email.toLowerCase())
+      .get();
+    if (!snap.exists) {
+      console.error(`[admin] ${email} signed in but has no doc in the admins collection`);
+      return { error: "not_admin" };
+    }
     const role = (snap.data()?.role as AdminUser["role"]) ?? "viewer";
-    return { email, name: decoded.name ?? email, role };
-  } catch {
-    return null;
+    return { user: { email, name: name ?? email, role } };
+  } catch (e) {
+    console.error("[admin] admins collection lookup failed:", e);
+    return { error: "backend_error" };
   }
 }
 

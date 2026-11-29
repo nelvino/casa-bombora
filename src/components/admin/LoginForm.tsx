@@ -18,7 +18,10 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error("unauthorized");
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(typeof data.error === "string" ? data.error : "unauthorized");
+    }
     router.push("/admin");
     router.refresh();
   }
@@ -42,8 +45,20 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       const result = await signInWithPopup(clientAuth(), googleProvider);
       const idToken = await result.user.getIdToken();
       await exchange({ idToken });
-    } catch {
-      setError("That Google account isn't an admin — ask to be added.");
+    } catch (e) {
+      const messages: Record<string, string> = {
+        unconfigured:
+          "Google sign-in isn't configured on the server — check FIREBASE_SERVICE_ACCOUNT in the env settings.",
+        invalid_token: "Google sign-in failed — please try again.",
+        not_admin: "That Google account isn't an admin — ask to be added.",
+        backend_error:
+          "The server couldn't reach Firebase — check the function logs.",
+      };
+      setError(
+        e instanceof Error
+          ? messages[e.message] ?? "That Google account isn't an admin — ask to be added."
+          : "Google sign-in failed — please try again.",
+      );
       setLoading(false);
     }
   }
