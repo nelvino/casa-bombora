@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projects } from "@/lib/admin/store";
 import {
+  buildColor,
   contractPrice,
   fmtCompact,
   fmtMoney,
   grandTotal,
+  landColor,
   monthLabel,
   monthlyProjections,
   parseLocalDate,
@@ -98,15 +100,31 @@ export default async function ProposalPage({ params }: { params: { slug: string 
 
         <Section
           title="When you pay what"
-          sub="Your installments plus every one-off cost (legal, notary, permits, interior), month by month."
+          sub="Land and construction installments plus every one-off cost (legal, notary, permits, interior), month by month."
         >
-          <PaymentChart slices={slices} />
+          <PaymentChart
+            slices={slices}
+            landColor={landColor(project)}
+            buildColor={buildColor(project)}
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gunmetal/60">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: landColor(project) }} /> Land
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: buildColor(project) }} /> Construction
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-4 bg-[#2f8f83]" /> Cumulative paid
+            </span>
+          </div>
           <div className="mt-6 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-gunmetal/10 text-xs uppercase tracking-wide text-gunmetal/50">
                   <th className="py-2 pr-4 font-medium">Month</th>
-                  <th className="py-2 pr-4 font-medium">Installment</th>
+                  <th className="py-2 pr-4 font-medium">Land</th>
+                  <th className="py-2 pr-4 font-medium">Construction</th>
                   <th className="py-2 pr-4 font-medium">Other costs</th>
                   <th className="py-2 pr-4 font-medium">Due</th>
                   <th className="py-2 font-medium">Paid to date</th>
@@ -119,7 +137,10 @@ export default async function ProposalPage({ params }: { params: { slug: string 
                     <tr key={s.month} className="border-b border-gunmetal/5 last:border-0">
                       <td className="py-2 pr-4 font-medium text-gunmetal">{s.label}</td>
                       <td className="py-2 pr-4 text-gunmetal/70">
-                        {s.installment > 0 ? fmtMoney(s.installment) : "—"}
+                        {s.land > 0 ? fmtMoney(s.land) : "—"}
+                      </td>
+                      <td className="py-2 pr-4 text-gunmetal/70">
+                        {s.construction > 0 ? fmtMoney(s.construction) : "—"}
                       </td>
                       <td className="py-2 pr-4 text-gunmetal/70">
                         {s.extras.length

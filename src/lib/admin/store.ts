@@ -2,6 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import type { Project } from "./types";
 import { firebaseAdminEnabled } from "./firebaseAdmin";
+import { migrateProject } from "./calc";
 
 /**
  * Repository interface — the ONLY surface the rest of the app talks to.
@@ -27,7 +28,7 @@ let writeQueue: Promise<unknown> = Promise.resolve();
 async function readAll(): Promise<Project[]> {
   try {
     const raw = await fs.readFile(DATA_FILE, "utf8");
-    return JSON.parse(raw) as Project[];
+    return (JSON.parse(raw) as Project[]).map(migrateProject);
   } catch {
     return [];
   }
@@ -109,13 +110,13 @@ class FirestoreStore implements ProjectsRepo {
   };
 
   private async docToProject(d: FirebaseFirestore.DocumentSnapshot) {
-    return d.exists ? (d.data() as Project) : null;
+    return d.exists ? migrateProject(d.data() as Project) : null;
   }
 
   async list() {
     const col = await this.col();
     const snap = await col.orderBy("updatedAt", "desc").get();
-    return snap.docs.map((d) => d.data() as Project);
+    return snap.docs.map((d) => migrateProject(d.data() as Project));
   }
 
   async get(id: string) {
@@ -126,7 +127,7 @@ class FirestoreStore implements ProjectsRepo {
   async getBySlug(slug: string) {
     const col = await this.col();
     const snap = await col.where("slug", "==", slug).limit(1).get();
-    return snap.empty ? null : (snap.docs[0].data() as Project);
+    return snap.empty ? null : migrateProject(snap.docs[0].data() as Project);
   }
 
   async create(project: Project) {
@@ -141,7 +142,7 @@ class FirestoreStore implements ProjectsRepo {
     const existing = await ref.get();
     if (!existing.exists) return null;
     const updated = {
-      ...(existing.data() as Project),
+      ...migrateProject(existing.data() as Project),
       ...patch,
       id,
       updatedAt: new Date().toISOString(),
@@ -159,6 +160,49 @@ class FirestoreStore implements ProjectsRepo {
   }
 }
 
+/**
+ * Wraps Firestore so any runtime failure (bad credential, network, rules)
+ * falls back to the local JSON store instead of crashing the request.
+ * Once a call fails, every subsequent call uses the fallback for the
+ * lifetime of the process — the admin stays up, data may look empty,
+ * and the error is logged for diagnosis.
+ */
+class ResilientRepo implements ProjectsRepo {
+  private primary = new FirestoreStore();
+  private fallback = new JsonFileStore();
+  private broken = false;
+
+  private async run<T>(op: (r: ProjectsRepo) => Promise<T>): Promise<T> {
+    if (this.broken) return op(this.fallback);
+    try {
+      return await op(this.primary);
+    } catch (e) {
+      console.error("[admin] Firestore failed — falling back to JSON store:", e);
+      this.broken = true;
+      return op(this.fallback);
+    }
+  }
+
+  list() {
+    return this.run((r) => r.list());
+  }
+  get(id: string) {
+    return this.run((r) => r.get(id));
+  }
+  getBySlug(slug: string) {
+    return this.run((r) => r.getBySlug(slug));
+  }
+  create(project: Project) {
+    return this.run((r) => r.create(project));
+  }
+  update(id: string, patch: Partial<Project>) {
+    return this.run((r) => r.update(id, patch));
+  }
+  remove(id: string) {
+    return this.run((r) => r.remove(id));
+  }
+}
+
 export const projects: ProjectsRepo = firebaseAdminEnabled()
-  ? new FirestoreStore()
+  ? new ResilientRepo()
   : new JsonFileStore();

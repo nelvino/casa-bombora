@@ -1,5 +1,19 @@
+"use client";
+
+import { useRef } from "react";
+import type { CSSProperties } from "react";
 import type { MonthlyProjection } from "@/lib/admin/calc";
 import { fmtCompact } from "@/lib/admin/calc";
+import { gsap, useGSAP } from "@/lib/anim";
+
+const EASE = "cubic-bezier(.22,1,.36,1)";
+const morph = (props: Record<string, number>): CSSProperties =>
+  ({
+    ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, `${v}px`])),
+    transition: `${Object.keys(props)
+      .map((k) => `${k} .4s ${EASE}`)
+      .join(", ")}`,
+  }) as CSSProperties;
 
 /**
  * Combined performance chart — one graph, three series:
@@ -8,6 +22,35 @@ import { fmtCompact } from "@/lib/admin/calc";
  *   Occupancy       (line, right % axis)
  */
 export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjection[]; height?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      tl.from("[data-bar]", {
+        scaleY: 0,
+        transformOrigin: "50% 100%",
+        duration: 0.55,
+        stagger: 0.04,
+      });
+      ref.current?.querySelectorAll<SVGPathElement>("[data-line]").forEach((path, idx) => {
+        const len = path.getTotalLength();
+        tl.fromTo(
+          path,
+          { strokeDasharray: len, strokeDashoffset: len },
+          { strokeDashoffset: 0, duration: 0.9, ease: "power2.inOut" },
+          0.4 + idx * 0.15,
+        );
+      });
+      tl.from(
+        "[data-dot]",
+        { scale: 0, transformOrigin: "50% 50%", duration: 0.35, ease: "back.out(2.2)", stagger: 0.025 },
+        0.7,
+      );
+    },
+    { scope: ref, dependencies: [data.length] },
+  );
+
   const W = 1000;
   const H = height;
   const padL = 52;
@@ -30,7 +73,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(maxMoney * t));
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div ref={ref} className="w-full overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="img" aria-label="Revenue projections">
         {yTicks.map((t, i) => (
           <g key={i}>
@@ -52,6 +95,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
           return (
             <rect
               key={i}
+              data-bar
               x={x(i) - bw / 2}
               y={yMoney(d.revenue)}
               width={bw}
@@ -59,6 +103,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
               rx="4"
               fill="#8db8d9"
               opacity="0.8"
+              style={morph({ y: yMoney(d.revenue), height: padT + ih - yMoney(d.revenue) })}
             >
               <title>{`${d.month} — revenue ${fmtCompact(d.revenue)}`}</title>
             </rect>
@@ -67,6 +112,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
 
         {/* ADR line (scaled to monthly equivalent for visual fit) */}
         <path
+          data-line
           d={line(data.map((d) => d.adr * 30), yMoney)}
           fill="none"
           stroke="#445464"
@@ -74,6 +120,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
         />
         {/* occupancy line */}
         <path
+          data-line
           d={line(data.map((d) => d.occupancyPct), yOcc)}
           fill="none"
           stroke="#b08a4f"
@@ -82,10 +129,24 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
         />
         {data.map((d, i) => (
           <g key={i}>
-            <circle cx={x(i)} cy={yMoney(d.adr * 30)} r="3.5" fill="#445464">
+            <circle
+              data-dot
+              cx={x(i)}
+              cy={yMoney(d.adr * 30)}
+              r="3.5"
+              fill="#445464"
+              style={morph({ cx: x(i), cy: yMoney(d.adr * 30) })}
+            >
               <title>{`${d.month} — ADR ${fmtCompact(d.adr)}`}</title>
             </circle>
-            <circle cx={x(i)} cy={yOcc(d.occupancyPct)} r="3.5" fill="#b08a4f">
+            <circle
+              data-dot
+              cx={x(i)}
+              cy={yOcc(d.occupancyPct)}
+              r="3.5"
+              fill="#b08a4f"
+              style={morph({ cx: x(i), cy: yOcc(d.occupancyPct) })}
+            >
               <title>{`${d.month} — occupancy ${d.occupancyPct.toFixed(0)}%`}</title>
             </circle>
             <text x={x(i)} y={padT + ih + 18} textAnchor="middle" fontSize="11" fill="#8a8578">

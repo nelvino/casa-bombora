@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/admin/auth";
+import { projects } from "@/lib/admin/store";
+import { phaseAlerts } from "@/lib/admin/calc";
 import { LogoutButton } from "@/components/admin/LogoutButton";
+import { NotificationsBell } from "@/components/admin/NotificationsBell";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +13,25 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AdminPanelLayout({
+export default async function AdminPanelLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const user = currentUser();
   if (!user) redirect("/admin/login");
+
+  const all = await projects.list();
+  const notifications = all
+    .flatMap((p) =>
+      phaseAlerts(p).map((a) => ({
+        projectId: p.id,
+        projectName: p.projectName,
+        phaseName: a.phase.name,
+        kind: a.kind,
+        daysOverdue: a.daysOverdue,
+        daysUntil: a.daysUntil,
+      })),
+    )
+    .sort((a, b) => b.daysOverdue - a.daysOverdue || a.daysUntil - b.daysUntil);
 
   return (
     <div className="min-h-screen bg-alabaster">
@@ -27,6 +44,7 @@ export default function AdminPanelLayout({
             </span>
           </Link>
           <div className="flex items-center gap-4">
+            <NotificationsBell items={notifications} />
             <span className="hidden text-sm text-gunmetal/60 sm:block">{user.email}</span>
             <LogoutButton />
           </div>

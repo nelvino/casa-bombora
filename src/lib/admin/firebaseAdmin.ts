@@ -4,13 +4,42 @@ import { getFirestore } from "firebase-admin/firestore";
 
 /**
  * Server-side Firebase Admin — active only when FIREBASE_SERVICE_ACCOUNT
- * (the full service-account JSON as a single env string) is present.
- * Without it the app silently falls back to the local JSON store +
- * hardcoded login, so dev never breaks.
+ * contains a parseable service-account JSON (raw JSON, quoted, or base64).
+ * A missing OR malformed value falls back to the local JSON store +
+ * hardcoded login, so a bad env paste never takes the site down.
  */
 
+function parseServiceAccount(): Record<string, unknown> | null {
+  let raw = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
+  if (!raw) return null;
+  if (
+    (raw.startsWith("'") && raw.endsWith("'")) ||
+    (raw.startsWith('"') && raw.endsWith('"'))
+  ) {
+    raw = raw.slice(1, -1);
+  }
+  try {
+    const json = raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
+    const parsed = JSON.parse(json);
+    if (!parsed?.project_id || !parsed?.private_key || !parsed?.client_email) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+let _enabled: boolean | null = null;
+let _serviceAccount: Record<string, unknown> | null = null;
+
 export function firebaseAdminEnabled(): boolean {
-  return !!process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (_enabled !== null) return _enabled;
+  _serviceAccount = parseServiceAccount();
+  _enabled = _serviceAccount !== null;
+  if (!_enabled && process.env.FIREBASE_SERVICE_ACCOUNT)
+    console.error(
+      "[admin] FIREBASE_SERVICE_ACCOUNT is set but can't be parsed — falling back to the local JSON store. Check the value in your env settings.",
+    );
+  return _enabled;
 }
 
 let _app: App | null = null;
@@ -18,17 +47,9 @@ let _app: App | null = null;
 function adminApp(): App {
   if (_app) return _app;
   if (getApps().length) return (_app = getApp());
-  // Accepts the service account either as raw JSON (quoted or not) or
-  // base64-encoded — base64 is the safest paste for env dashboards.
-  let raw = process.env.FIREBASE_SERVICE_ACCOUNT!.trim();
-  if (
-    (raw.startsWith("'") && raw.endsWith("'")) ||
-    (raw.startsWith('"') && raw.endsWith('"'))
-  ) {
-    raw = raw.slice(1, -1);
-  }
-  const json = raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-  const serviceAccount = JSON.parse(json);
+  const serviceAccount = _serviceAccount ?? parseServiceAccount();
+  if (!serviceAccount)
+    throw new Error("FIREBASE_SERVICE_ACCOUNT missing or invalid");
   return (_app = initializeApp({ credential: cert(serviceAccount) }));
 }
 

@@ -12,7 +12,17 @@
     "buildCost": 180000,
     "buildMonths": 12,
     "startDate": "2026-03-01",
-    "paymentPlan": [
+    "landPlan": [
+      {
+        "month": 0,
+        "percent": 50
+      },
+      {
+        "month": 6,
+        "percent": 50
+      }
+    ],
+    "buildPlan": [
       {
         "month": 0,
         "percent": 20

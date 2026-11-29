@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { gsap, useGSAP } from "@/lib/anim";
 import { StatusPill } from "./ui";
 
 interface Row {
@@ -23,6 +24,20 @@ interface Row {
 export function DashboardClient({ projects }: { projects: Row[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      gsap.from("tbody tr", {
+        opacity: 0,
+        y: 10,
+        duration: 0.35,
+        ease: "power2.out",
+        stagger: 0.05,
+      });
+    },
+    { scope: ref, dependencies: [projects.length] },
+  );
 
   async function createProject() {
     setBusy(true);
@@ -42,7 +57,7 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
   }
 
   return (
-    <div className="rounded-xl border border-gunmetal/10 bg-white shadow-sm">
+    <div ref={ref} className="rounded-xl border border-gunmetal/10 bg-white shadow-sm">
       <div className="flex items-center justify-between border-b border-gunmetal/10 px-5 py-4">
         <h2 className="font-serif text-lg text-gunmetal">Projects</h2>
         <button

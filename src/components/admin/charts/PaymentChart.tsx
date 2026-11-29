@@ -1,11 +1,70 @@
+"use client";
+
+import { useRef } from "react";
+import type { CSSProperties } from "react";
 import type { MonthSlice } from "@/lib/admin/calc";
 import { COST_CATEGORY_COLORS, fmtCompact } from "@/lib/admin/calc";
+import { gsap, useGSAP } from "@/lib/anim";
+
+const EASE = "cubic-bezier(.22,1,.36,1)";
+
+/** Geometry props as CSS so bars/dots glide when data changes live. */
+const morph = (props: Record<string, number>): CSSProperties =>
+  ({
+    ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, `${v}px`])),
+    transition: `${Object.keys(props)
+      .map((k) => `${k} .4s ${EASE}`)
+      .join(", ")}`,
+  }) as CSSProperties;
 
 /**
  * Payment timeline: stacked bars (installment + extra-cost categories per
  * month) with a cumulative-spend line overlay. Pure SVG — renders server-side.
  */
-export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; height?: number }) {
+export function PaymentChart({
+  slices,
+  height = 260,
+  landColor = "#b08a4f",
+  buildColor = "#445464",
+}: {
+  slices: MonthSlice[];
+  height?: number;
+  landColor?: string;
+  buildColor?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      tl.from("[data-bar]", {
+        scaleY: 0,
+        transformOrigin: "50% 100%",
+        duration: 0.55,
+        stagger: 0.035,
+      });
+      const cum = ref.current?.querySelector<SVGPathElement>("[data-cum]");
+      if (cum) {
+        const len = cum.getTotalLength();
+        tl.fromTo(
+          cum,
+          { strokeDasharray: len, strokeDashoffset: len },
+          { strokeDashoffset: 0, duration: 0.9, ease: "power2.inOut" },
+          0.35,
+        );
+      }
+      tl.from(
+        "[data-dot]",
+        { scale: 0, transformOrigin: "50% 50%", duration: 0.35, ease: "back.out(2.2)", stagger: 0.035 },
+        0.55,
+      ).from(
+        "[data-total]",
+        { opacity: 0, y: -5, duration: 0.35, stagger: 0.035 },
+        0.45,
+      );
+    },
+    { scope: ref, dependencies: [slices.length] },
+  );
   const W = 1000;
   const H = height;
   const padL = 52;
@@ -32,7 +91,7 @@ export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; h
   const cumTicks = [0, 0.5, 1].map((t) => Math.round(maxCum * t));
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div ref={ref} className="w-full overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="img" aria-label="Payment timeline">
         {/* gridlines + left axis */}
         {yTicks.map((t, i) => (
@@ -54,20 +113,39 @@ export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; h
           let acc = 0;
           return (
             <g key={s.month}>
-              {s.installment > 0 && (
+              {s.land > 0 && (
                 <rect
+                  data-bar
                   x={x(i) - barW / 2}
-                  y={yBar(s.installment)}
+                  y={yBar(s.land)}
                   width={barW}
-                  height={padT + ih - yBar(s.installment)}
+                  height={padT + ih - yBar(s.land)}
                   rx="3"
-                  fill="#445464"
+                  fill={landColor}
+                  style={morph({ y: yBar(s.land), height: padT + ih - yBar(s.land) })}
                 >
-                  <title>{`${s.label} — installment ${fmtCompact(s.installment)}`}</title>
+                  <title>{`${s.label} — land ${fmtCompact(s.land)}`}</title>
+                </rect>
+              )}
+              {s.construction > 0 && (
+                <rect
+                  data-bar
+                  x={x(i) - barW / 2}
+                  y={yBar(s.land + s.construction)}
+                  width={barW}
+                  height={yBar(s.land) - yBar(s.land + s.construction)}
+                  rx="3"
+                  fill={buildColor}
+                  style={morph({
+                    y: yBar(s.land + s.construction),
+                    height: yBar(s.land) - yBar(s.land + s.construction),
+                  })}
+                >
+                  <title>{`${s.label} — construction ${fmtCompact(s.construction)}`}</title>
                 </rect>
               )}
               {(() => {
-                acc = s.installment;
+                acc = s.land + s.construction;
                 return s.extras.map((e, j) => {
                   const y0 = yBar(acc);
                   const y1 = yBar(acc + e.amount);
@@ -75,12 +153,14 @@ export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; h
                   return (
                     <rect
                       key={j}
+                      data-bar
                       x={x(i) - barW / 2}
                       y={y1}
                       width={barW}
                       height={Math.max(2, y0 - y1)}
                       rx="3"
-                      fill={COST_CATEGORY_COLORS[e.category] ?? "#8a8a8a"}
+                      fill={e.color ?? COST_CATEGORY_COLORS[e.category] ?? "#8a8a8a"}
+                      style={morph({ y: y1, height: Math.max(2, y0 - y1) })}
                     >
                       <title>{`${s.label} — ${e.label} ${fmtCompact(e.amount)}`}</title>
                     </rect>
@@ -89,6 +169,7 @@ export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; h
               })()}
               {s.total > 0 && (
                 <text
+                  data-total
                   x={x(i)}
                   y={yBar(s.total) - 6}
                   textAnchor="middle"
@@ -116,9 +197,17 @@ export function PaymentChart({ slices, height = 260 }: { slices: MonthSlice[]; h
         })}
 
         {/* cumulative line */}
-        <path d={cumPath} fill="none" stroke="#2f8f83" strokeWidth="2.5" />
+        <path data-cum d={cumPath} fill="none" stroke="#2f8f83" strokeWidth="2.5" />
         {slices.map((s, i) => (
-          <circle key={i} cx={x(i)} cy={yCum(s.cumulative)} r="3.5" fill="#2f8f83">
+          <circle
+            key={i}
+            data-dot
+            cx={x(i)}
+            cy={yCum(s.cumulative)}
+            r="3.5"
+            fill="#2f8f83"
+            style={morph({ cx: x(i), cy: yCum(s.cumulative) })}
+          >
             <title>{`${s.label} — paid to date ${fmtCompact(s.cumulative)}`}</title>
           </circle>
         ))}

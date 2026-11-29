@@ -1,5 +1,10 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, XCircle } from "lucide-react";
+import type { Issue } from "@/lib/admin/calc";
+import { gsap, useGSAP } from "@/lib/anim";
+
 export const inputCls =
   "w-full rounded-lg border border-gunmetal/15 bg-white px-3 py-2 text-sm text-gunmetal outline-none transition-colors focus:border-blue-green";
 
@@ -29,7 +34,7 @@ export function Card({
   children,
   className,
 }: {
-  title?: string;
+  title?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -58,22 +63,73 @@ export function Modal({
   title: string;
   children: React.ReactNode;
 }) {
-  if (!open) return null;
+  const [mounted, setMounted] = useState(open);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+
+  // Animate in on open; when closed externally, fade out quietly.
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      closing.current = false;
+    } else if (mounted && !closing.current) {
+      closing.current = true;
+      gsap.to(wrapRef.current, {
+        opacity: 0,
+        duration: 0.16,
+        ease: "power1.in",
+        onComplete: () => setMounted(false),
+      });
+    }
+  }, [open, mounted]);
+
+  useGSAP(
+    () => {
+      if (!open || !wrapRef.current || !boxRef.current) return;
+      gsap.fromTo(wrapRef.current, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power1.out" });
+      gsap.fromTo(
+        boxRef.current,
+        { opacity: 0, scale: 0.93, y: 14 },
+        { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: "power3.out" },
+      );
+    },
+    { dependencies: [open, mounted] },
+  );
+
+  function requestClose() {
+    if (closing.current) return;
+    closing.current = true;
+    gsap.to(boxRef.current, { opacity: 0, scale: 0.96, y: 8, duration: 0.16, ease: "power2.in" });
+    gsap.to(wrapRef.current, {
+      opacity: 0,
+      duration: 0.18,
+      ease: "power1.in",
+      onComplete: () => {
+        setMounted(false);
+        onClose();
+      },
+    });
+  }
+
+  if (!mounted) return null;
   return (
     <div
+      ref={wrapRef}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-gunmetal/60 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={requestClose}
       role="dialog"
       aria-modal="true"
     >
       <div
+        ref={boxRef}
         className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="font-serif text-xl text-gunmetal">{title}</h3>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="rounded-full bg-gunmetal/5 p-1.5 text-gunmetal/70 hover:bg-gunmetal/10"
             aria-label="Close"
           >
@@ -84,6 +140,56 @@ export function Modal({
         </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+export function IssueBanner({ issues }: { issues: Issue[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGSAP(
+    () => {
+      if (ref.current?.children.length)
+        gsap.from(ref.current.children, {
+          opacity: 0,
+          y: -8,
+          duration: 0.3,
+          ease: "power2.out",
+          stagger: 0.08,
+        });
+    },
+    { scope: ref, dependencies: [issues.length] },
+  );
+  if (!issues.length) return null;
+  const errors = issues.filter((i) => i.level === "error");
+  const warnings = issues.filter((i) => i.level === "warning");
+  return (
+    <div ref={ref} className="space-y-2">
+      {errors.length > 0 && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-red-800">
+            <XCircle className="h-4 w-4" />
+            {errors.length} {errors.length === 1 ? "issue" : "issues"} to fix — saving is paused
+          </p>
+          <ul className="list-inside list-disc space-y-0.5 text-sm text-red-700">
+            {errors.map((e, i) => (
+              <li key={i}>{e.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-amber-800">
+            <AlertTriangle className="h-4 w-4" />
+            {warnings.length} {warnings.length === 1 ? "warning" : "warnings"}
+          </p>
+          <ul className="list-inside list-disc space-y-0.5 text-sm text-amber-700">
+            {warnings.map((w, i) => (
+              <li key={i}>{w.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

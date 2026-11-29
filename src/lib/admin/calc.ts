@@ -26,6 +26,18 @@ export const COST_CATEGORY_COLORS: Record<string, string> = {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** Default colours for the two payment streams — overridable per project. */
+export const LAND_COLOR = "#b08a4f";
+export const BUILD_COLOR = "#445464";
+
+export function landColor(p: Project): string {
+  return p.landColor ?? LAND_COLOR;
+}
+
+export function buildColor(p: Project): string {
+  return p.buildColor ?? BUILD_COLOR;
+}
+
 /** Parse "YYYY-MM-DD" as a LOCAL date — `new Date(iso)` parses as UTC and
  * shifts the month in timezones behind UTC. */
 export function parseLocalDate(iso: string): Date {
@@ -54,10 +66,12 @@ export function monthLabel(startDate: string, monthOffset: number): string {
 export interface MonthSlice {
   month: number;
   label: string;
-  /** installment from the payment plan (% of contract) */
-  installment: number;
+  /** land installments this month ($) */
+  land: number;
+  /** construction installments this month ($) */
+  construction: number;
   /** extra costs grouped by category */
-  extras: { category: string; label: string; amount: number }[];
+  extras: { category: string; label: string; amount: number; color?: string }[];
   extrasTotal: number;
   total: number;
   cumulative: number;
@@ -65,33 +79,39 @@ export interface MonthSlice {
 
 /**
  * Full payment timeline: one row per month covering the build period and
- * any extra costs that fall outside it.
+ * any extra costs that fall outside it. Land and construction installments
+ * are tracked as separate streams.
  */
 export function paymentTimeline(p: Project): MonthSlice[] {
-  const base = contractPrice(p);
   const lastMonth = Math.max(
     p.buildMonths - 1,
-    ...p.paymentPlan.map((s) => s.month),
+    ...p.landPlan.map((s) => s.month),
+    ...p.buildPlan.map((s) => s.month),
     ...p.extraCosts.map((c) => c.month),
     0,
   );
   const slices: MonthSlice[] = [];
   let cumulative = 0;
   for (let m = 0; m <= lastMonth; m++) {
-    const pct = p.paymentPlan
+    const landPct = p.landPlan
       .filter((s) => s.month === m)
       .reduce((s, x) => s + x.percent, 0);
-    const installment = (pct / 100) * base;
+    const buildPct = p.buildPlan
+      .filter((s) => s.month === m)
+      .reduce((s, x) => s + x.percent, 0);
+    const land = (landPct / 100) * p.landCost;
+    const construction = (buildPct / 100) * p.buildCost;
     const extras = p.extraCosts
       .filter((c) => c.month === m)
-      .map((c) => ({ category: c.category, label: c.label, amount: c.amount }));
+      .map((c) => ({ category: c.category, label: c.label, amount: c.amount, color: c.color }));
     const extrasTotal = extras.reduce((s, e) => s + e.amount, 0);
-    const total = installment + extrasTotal;
+    const total = land + construction + extrasTotal;
     cumulative += total;
     slices.push({
       month: m,
       label: monthLabel(p.startDate, m),
-      installment,
+      land,
+      construction,
       extras,
       extrasTotal,
       total,
@@ -101,8 +121,153 @@ export function paymentTimeline(p: Project): MonthSlice[] {
   return slices;
 }
 
-export function paymentPlanTotalPct(p: Project): number {
-  return p.paymentPlan.reduce((s, x) => s + x.percent, 0);
+export function planTotalPct(plan: { percent: number }[]): number {
+  return plan.reduce((s, x) => s + x.percent, 0);
+}
+
+/* ---------- deadline alerts ---------- */
+
+export interface PhaseAlert {
+  phase: Phase;
+  /** >0 when the deadline has passed */
+  daysOverdue: number;
+  /** >0 when the deadline is still ahead */
+  daysUntil: number;
+  kind: "overdue" | "today" | "soon";
+}
+
+/** Days between two dates, ignoring time-of-day. */
+function dayDiff(from: Date, to: Date): number {
+  const a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * Deadline alerts for a project: phases with a dueDate that aren't done.
+ * "soon" covers anything due within the next 14 days; done phases never alert.
+ */
+export function phaseAlerts(p: Project, now: Date = new Date()): PhaseAlert[] {
+  return p.phases
+    .filter((ph) => ph.dueDate && ph.status !== "done")
+    .map((ph) => {
+      const days = dayDiff(parseLocalDate(ph.dueDate!), now); // >0 = overdue
+      return {
+        phase: ph,
+        daysOverdue: Math.max(0, days),
+        daysUntil: Math.max(0, -days),
+        kind: days > 0 ? ("overdue" as const) : days === 0 ? ("today" as const) : ("soon" as const),
+      };
+    })
+    .filter((a) => a.kind !== "soon" || a.daysUntil <= 14)
+    .sort((a, b) => b.daysOverdue - a.daysOverdue || a.daysUntil - b.daysUntil);
+}
+
+/* ---------- validation ---------- */
+
+export type IssueArea = "overview" | "payments" | "stages" | "returns";
+
+export interface Issue {
+  level: "error" | "warning";
+  area: IssueArea;
+  message: string;
+}
+
+/**
+ * Whole-project validation. "error" issues block saving (enforced by the
+ * API too); "warning" issues are shown but the project still saves.
+ */
+export function validateProject(p: Project): Issue[] {
+  const issues: Issue[] = [];
+  const err = (area: IssueArea, message: string) => issues.push({ level: "error", area, message });
+  const warn = (area: IssueArea, message: string) => issues.push({ level: "warning", area, message });
+  const lbl = (m: number) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(p.startDate) ? monthLabel(p.startDate, m) : `month ${m + 1}`;
+
+  // overview
+  if (!p.projectName.trim()) warn("overview", "Project has no name");
+  if (!p.customerName.trim()) warn("overview", "No customer name set — the proposal header will look empty");
+  if (!(p.villaCount >= 1)) err("overview", "Villa count must be at least 1");
+  if (p.landCost < 0 || p.buildCost < 0) err("overview", "Land and build costs can't be negative");
+  if (contractPrice(p) <= 0) warn("overview", "Contract price is $0 — charts, totals and ROI will be empty");
+  if (!(p.buildMonths >= 1)) err("overview", "Build duration must be at least 1 month");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.startDate) || isNaN(parseLocalDate(p.startDate).getTime()))
+    err("overview", "Start date is missing or invalid");
+
+  // payment plans — land and construction are validated independently
+  const validatePlan = (
+    label: string,
+    baseName: string,
+    plan: { month: number; percent: number }[],
+    base: number,
+  ) => {
+    const totalPct = planTotalPct(plan);
+    if (plan.length === 0 && base > 0)
+      warn("payments", `${label} is empty — the ${baseName} isn't scheduled`);
+    if (plan.length > 0 && base <= 0)
+      warn("payments", `${label} has installments but the ${baseName} is $0`);
+    if (totalPct > 100.01)
+      err("payments", `${label} totals ${round1(totalPct)}% — that's ${round1(totalPct - 100)}% over the ${baseName}`);
+    else if (totalPct < 99.99 && plan.length > 0)
+      warn("payments", `${label} only covers ${round1(totalPct)}% of the ${baseName} — ${round1(100 - totalPct)}% is unallocated`);
+    plan.forEach((s, i) => {
+      if (!(s.percent >= 0)) err("payments", `${label} installment ${i + 1} has a negative %`);
+      if (s.percent === 0) warn("payments", `${label} installment ${i + 1} is 0% — set a value or remove it`);
+      if (!(s.month >= 0)) err("payments", `${label} installment ${i + 1} has a negative month`);
+      else if (s.month >= p.buildMonths)
+        err("payments", `${label} installment ${i + 1} lands in ${lbl(s.month)} — after the ${p.buildMonths}-month build ends`);
+    });
+    const monthCount = new Map<number, number>();
+    plan.forEach((s) => monthCount.set(s.month, (monthCount.get(s.month) ?? 0) + 1));
+    for (const [m, n] of monthCount)
+      if (n > 1) warn("payments", `${label}: ${lbl(m)} has ${n} installments — they're summed on the timeline; consider merging them`);
+  };
+  validatePlan("Land payment plan", "land cost", p.landPlan, p.landCost);
+  validatePlan("Construction payment plan", "build cost", p.buildPlan, p.buildCost);
+
+  // extra costs
+  p.extraCosts.forEach((c, i) => {
+    const name = c.label.trim() || `cost #${i + 1}`;
+    if (!(c.amount >= 0)) err("payments", `"${name}" has a negative amount`);
+    else if (c.amount === 0) warn("payments", `"${name}" has no amount set`);
+    if (!c.label.trim()) warn("payments", `One-off cost #${i + 1} has no label`);
+    if (!(c.month >= 0)) err("payments", `"${name}" has a negative month`);
+    else if (c.month >= p.buildMonths)
+      warn("payments", `"${name}" lands in ${lbl(c.month)} — after the ${p.buildMonths}-month build ends`);
+  });
+
+  // phases
+  p.phases.forEach((ph) => {
+    const name = ph.name.trim() || "unnamed phase";
+    if (!ph.name.trim()) warn("stages", "A phase has no name");
+    if (ph.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(ph.dueDate))
+      warn("stages", `Phase "${name}" has an invalid deadline`);
+    if (!(ph.startMonth >= 0)) err("stages", `Phase "${name}" starts before month 1`);
+    if (!(ph.durationMonths >= 1)) err("stages", `Phase "${name}" needs a duration of at least 1 month`);
+    else if (phaseEndMonth(ph) > p.buildMonths)
+      warn("stages", `Phase "${name}" ends in ${lbl(phaseEndMonth(ph))} — well beyond the ${p.buildMonths}-month build`);
+  });
+
+  // revenue
+  const r = p.revenue;
+  if (!(r.nightlyRate >= 0)) err("returns", "Nightly rate can't be negative");
+  if (!(r.occupancyPct >= 0) || r.occupancyPct > 100) err("returns", "Occupancy must be between 0 and 100%");
+  else if (r.occupancyPct > 95) warn("returns", `Occupancy of ${r.occupancyPct}% is unrealistically high for Bali`);
+  if (r.managementFeePct < 0 || r.taxPct < 0) err("returns", "Fee and tax percentages can't be negative");
+  if (r.managementFeePct + r.taxPct >= 100)
+    err("returns", "Management fee + tax is 100% or more — net revenue would be zero");
+  if (!(r.years >= 1)) err("returns", "Projection needs at least 1 year");
+  if (r.annualGrowthPct <= -50) warn("returns", `Annual growth of ${r.annualGrowthPct}% seems extreme`);
+
+  return issues;
+}
+
+export function hasBlockingErrors(issues: Issue[]): boolean {
+  return issues.some((i) => i.level === "error");
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
 }
 
 /** Bali seasonality index (1 = average month) — peaks Jul–Oct & Christmas */
@@ -202,7 +367,15 @@ export function defaultPhases(buildMonths: number): Phase[] {
   ];
 }
 
-export function defaultPaymentPlan(buildMonths: number): { month: number; percent: number }[] {
+export function defaultLandPlan(buildMonths: number): { month: number; percent: number }[] {
+  const m = Math.max(1, buildMonths);
+  return [
+    { month: 0, percent: 50 },
+    { month: Math.min(6, m - 1), percent: 50 },
+  ];
+}
+
+export function defaultBuildPlan(buildMonths: number): { month: number; percent: number }[] {
   const m = Math.max(1, buildMonths);
   return [
     { month: 0, percent: 20 },
@@ -211,6 +384,34 @@ export function defaultPaymentPlan(buildMonths: number): { month: number; percen
     { month: Math.min(8, m - 1), percent: 20 },
     { month: m - 1, percent: 20 },
   ];
+}
+
+/**
+ * Migrates a stored project to the split land/build plan shape.
+ * The legacy `paymentPlan` (% of contract) is copied onto both streams —
+ * since each % applies to its own base, the monthly dollar amounts and
+ * grand total are preserved exactly. Users can then re-time the land
+ * tranches independently.
+ */
+export function migrateProject(raw: Project): Project {
+  const legacy = (raw as unknown as { paymentPlan?: { month: number; percent: number }[] })
+    .paymentPlan;
+  if (Array.isArray(raw.landPlan) && Array.isArray(raw.buildPlan)) {
+    // already new-shaped — just sanitise float noise on the percents
+    const clean = (s: { month: number; percent: number }) => ({
+      month: Math.round(s.month),
+      percent: Math.round(s.percent * 100) / 100,
+    });
+    return { ...raw, landPlan: raw.landPlan.map(clean), buildPlan: raw.buildPlan.map(clean) };
+  }
+  const plan = (legacy ?? []).map((s) => ({ month: s.month, percent: s.percent }));
+  const out = {
+    ...raw,
+    landPlan: raw.landCost > 0 ? plan.map((s) => ({ ...s })) : [],
+    buildPlan: raw.buildCost > 0 ? plan : [],
+  } as Project & { paymentPlan?: unknown };
+  delete out.paymentPlan;
+  return out;
 }
 
 export function newProject(seed?: Partial<Project>): Project {
@@ -229,7 +430,8 @@ export function newProject(seed?: Partial<Project>): Project {
     buildCost: 0,
     buildMonths,
     startDate: now.slice(0, 10),
-    paymentPlan: defaultPaymentPlan(buildMonths),
+    landPlan: defaultLandPlan(buildMonths),
+    buildPlan: defaultBuildPlan(buildMonths),
     extraCosts: [],
     phases: defaultPhases(buildMonths),
     revenue: {

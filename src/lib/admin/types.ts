@@ -24,12 +24,14 @@ export interface ExtraCost {
   amount: number;
   /** 0-indexed month offset from project startDate */
   month: number;
+  /** optional colour override — falls back to the category colour */
+  color?: string;
 }
 
 export interface PaymentStep {
   /** 0-indexed month offset from startDate */
   month: number;
-  /** % of the contract price (land + build) due that month */
+  /** % of the plan's own base (landCost or buildCost) due that month */
   percent: number;
 }
 
@@ -42,6 +44,8 @@ export interface Phase {
   durationMonths: number;
   status: PhaseStatus;
   notes: string;
+  /** optional ISO deadline (YYYY-MM-DD) — drives due/overdue alerts */
+  dueDate?: string;
 }
 
 export interface RevenueAssumptions {
@@ -71,11 +75,17 @@ export interface Project {
   currency: "USD";
   landCost: number;
   buildCost: number;
+  /** chart colours for the two payment streams */
+  landColor?: string;
+  buildColor?: string;
   /** months from startDate to handover */
   buildMonths: number;
   /** ISO date */
   startDate: string;
-  paymentPlan: PaymentStep[];
+  /** installments as % of landCost */
+  landPlan: PaymentStep[];
+  /** installments as % of buildCost */
+  buildPlan: PaymentStep[];
   extraCosts: ExtraCost[];
   phases: Phase[];
   revenue: RevenueAssumptions;
