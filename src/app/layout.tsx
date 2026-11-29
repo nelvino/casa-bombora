@@ -1,10 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display, Dancing_Script } from "next/font/google";
 import "./globals.css";
-import { ScrollToTopButton } from "@/components/ui/ScrollToTopButton";
-import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
-import { PageTransition } from "@/components/ui/PageTransition";
-import { CustomCursor } from "@/components/ui/CustomCursor";
 import { StructuredData } from "@/components/seo/StructuredData";
 
 const inter = Inter({
@@ -29,7 +25,7 @@ export const metadata: Metadata = {
     template: "%s | Casa Bombora",
   },
   description:
-    "End-to-end luxury villa investment and management in Uluwatu, Bali. From land acquisition and design to construction and property management with 18-28% annual ROI.",
+    "End-to-end luxury villa investment and management in Uluwatu, Bali. From land acquisition and design to construction and property management with 13-20% annual ROI.",
   keywords: [
     "Bali villa investment",
     "Uluwatu property",
@@ -44,7 +40,7 @@ export const metadata: Metadata = {
     siteName: "Casa Bombora",
     title: "Casa Bombora | Luxury Villa Investment in Uluwatu, Bali",
     description:
-      "Invest in a luxury villa in Uluwatu, Bali. End-to-end land, build and management with 18-28% annual ROI.",
+      "Invest in a luxury villa in Uluwatu, Bali. End-to-end land, build and management with 13-20% annual ROI.",
     images: [
       {
         url: "/images/backgrounds/Hero_bg.desktop.webp",
@@ -56,7 +52,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Casa Bombora | Luxury Villa Investment in Uluwatu, Bali",
     description:
-      "Invest in a luxury villa in Uluwatu, Bali. End-to-end land, build and management with 18-28% annual ROI.",
+      "Invest in a luxury villa in Uluwatu, Bali. End-to-end land, build and management with 13-20% annual ROI.",
     images: ["/images/backgrounds/Hero_bg.desktop.webp"],
   },
   alternates: {
@@ -96,12 +92,7 @@ export default function RootLayout({
         className={`${inter.variable} ${playfairDisplay.variable} ${dancingScript.variable}`}
       >
         <StructuredData />
-        <PageTransition>
-          {children}
-        </PageTransition>
-        <WhatsAppButton />
-        <ScrollToTopButton />
-        <CustomCursor />
+        {children}
       </body>
     </html>
   );

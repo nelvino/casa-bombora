@@ -10,12 +10,16 @@
     "images:webp": "node scripts/convert-png-to-webp.mjs",
     "images:variants": "node scripts/generate-webp-variants.mjs",
     "dev:villas": "cd apps/villas && npm run dev",
-    "build:villas": "cd apps/villas && npm run build"
+    "build:villas": "cd apps/villas && npm run build",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@gsap/react": "2.1.2",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.0.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
     "framer-motion": "^10.16.4",
     "gsap": "3.15.1",
     "lucide-react": "^0.287.0",
@@ -39,6 +43,7 @@
     "eslint-config-next": "13.5.6",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5.2.2"
+    "typescript": "^5.2.2",
+    "vitest": "^2.0.0"
   }
 }

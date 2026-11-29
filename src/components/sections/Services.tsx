@@ -118,11 +118,12 @@ export function Services() {
           initial="hidden"
           animate={servicesAnimation.controls}
           variants={staggerChildrenVariants}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0"
         >
           {services.map((service, index) => (
             <motion.div
               key={service.title}
+              data-i={index}
               variants={{
                 hidden: { opacity: 0, y: 30 },
                 visible: (i) => ({
@@ -141,10 +142,10 @@ export function Services() {
                 boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)",
                 transition: { duration: 0.3 } 
               }}
-              className="bg-white p-8 rounded-lg shadow-sm border border-gray-100 transition-all relative overflow-hidden group"
+              className="bg-white p-8 rounded-lg shadow-sm border border-gray-100 transition-all relative pz-card group"
             >
               <motion.div 
-                className="absolute inset-0 bg-blue-green/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                className="absolute inset-0 rounded-lg bg-blue-green/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 initial={{ opacity: 0 }}
                 whileHover={{ opacity: 1 }}
               />

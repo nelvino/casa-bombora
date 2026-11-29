@@ -97,3 +97,85 @@
   -webkit-text-stroke: 1.5px rgba(245, 240, 230, 0.85);
   color: transparent;
 }
+
+/* ——— Services puzzle pieces ——— */
+.pz-card {
+  --pzr: 14px;
+  --pzg: 4px;
+  --pzn: calc(var(--pzr) + var(--pzg));
+  --pzgl: radial-gradient(circle var(--pzn) at 0% 50%, transparent 0 98%, #000 100%);
+  --pzgt: radial-gradient(circle var(--pzn) at 50% 0%, transparent 0 98%, #000 100%);
+  --pzm: none;
+  -webkit-mask-image: var(--pzm);
+  mask-image: var(--pzm);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.pz-card::before,
+.pz-card::after {
+  position: absolute;
+  z-index: 20;
+  width: calc(var(--pzr) * 2);
+  height: calc(var(--pzr) * 2);
+  border-radius: 9999px;
+  background: #fff;
+  pointer-events: none;
+}
+.pz-card::before {
+  content: var(--pzkr, none);
+  right: calc(var(--pzr) * -1);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pz-card::after {
+  content: var(--pzkb, none);
+  bottom: calc(var(--pzr) * -1);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* mobile — single column, pieces stack vertically */
+@media (max-width: 767.98px) {
+  .pz-card[data-i="0"],
+  .pz-card[data-i="1"],
+  .pz-card[data-i="2"],
+  .pz-card[data-i="3"],
+  .pz-card[data-i="4"] { --pzkb: ""; }
+  .pz-card[data-i="1"],
+  .pz-card[data-i="2"],
+  .pz-card[data-i="3"],
+  .pz-card[data-i="4"],
+  .pz-card[data-i="5"] { --pzm: var(--pzgt); }
+}
+
+/* md — two columns */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .pz-card[data-i="0"],
+  .pz-card[data-i="2"],
+  .pz-card[data-i="4"] { --pzkr: ""; }
+  .pz-card[data-i="0"],
+  .pz-card[data-i="1"],
+  .pz-card[data-i="2"],
+  .pz-card[data-i="3"] { --pzkb: ""; }
+  .pz-card[data-i="2"],
+  .pz-card[data-i="4"] { --pzm: var(--pzgt); }
+  .pz-card[data-i="1"] { --pzm: var(--pzgl); }
+  .pz-card[data-i="3"],
+  .pz-card[data-i="5"] { --pzm: var(--pzgl), var(--pzgt); }
+}
+
+/* lg — three columns */
+@media (min-width: 1024px) {
+  .pz-card[data-i="0"],
+  .pz-card[data-i="1"],
+  .pz-card[data-i="3"],
+  .pz-card[data-i="4"] { --pzkr: ""; }
+  .pz-card[data-i="0"],
+  .pz-card[data-i="1"],
+  .pz-card[data-i="2"] { --pzkb: ""; }
+  .pz-card[data-i="1"],
+  .pz-card[data-i="2"] { --pzm: var(--pzgl); }
+  .pz-card[data-i="3"] { --pzm: var(--pzgt); }
+  .pz-card[data-i="4"],
+  .pz-card[data-i="5"] { --pzm: var(--pzgl), var(--pzgt); }
+}

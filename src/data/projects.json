@@ -1,0 +1,139 @@
+[
+  {
+    "id": "demo-langit",
+    "slug": "villa-langit-proposal",
+    "status": "active",
+    "customerName": "Sample Buyer",
+    "projectName": "Villa Langit — 2BR Two-Level",
+    "villaCount": 1,
+    "villaType": "2-level-2br",
+    "currency": "USD",
+    "landCost": 120000,
+    "buildCost": 180000,
+    "buildMonths": 12,
+    "startDate": "2026-03-01",
+    "paymentPlan": [
+      {
+        "month": 0,
+        "percent": 20
+      },
+      {
+        "month": 3,
+        "percent": 20
+      },
+      {
+        "month": 6,
+        "percent": 20
+      },
+      {
+        "month": 9,
+        "percent": 20
+      },
+      {
+        "month": 11,
+        "percent": 20
+      }
+    ],
+    "extraCosts": [
+      {
+        "id": "c1",
+        "label": "Lawyer fees",
+        "category": "legal",
+        "amount": 4500,
+        "month": 0
+      },
+      {
+        "id": "c2",
+        "label": "Notary",
+        "category": "notary",
+        "amount": 3000,
+        "month": 1
+      },
+      {
+        "id": "c3",
+        "label": "Land tax (BPHTB)",
+        "category": "tax",
+        "amount": 6000,
+        "month": 1
+      },
+      {
+        "id": "c4",
+        "label": "PBG/SLF permits",
+        "category": "permits",
+        "amount": 5000,
+        "month": 3
+      },
+      {
+        "id": "c5",
+        "label": "Interior design & FF&E",
+        "category": "interior",
+        "amount": 35000,
+        "month": 10
+      },
+      {
+        "id": "c6",
+        "label": "Management onboarding",
+        "category": "management",
+        "amount": 2500,
+        "month": 11
+      }
+    ],
+    "phases": [
+      {
+        "id": "ph1",
+        "name": "Land & Legal",
+        "color": "#b08a4f",
+        "startMonth": 0,
+        "durationMonths": 2,
+        "status": "in-progress",
+        "notes": "Due diligence, lease signing, notary, BPHTB."
+      },
+      {
+        "id": "ph2",
+        "name": "Design & Permits",
+        "color": "#7a6fa8",
+        "startMonth": 1,
+        "durationMonths": 3,
+        "status": "not-started",
+        "notes": "Architecture package, engineering, PBG submission."
+      },
+      {
+        "id": "ph3",
+        "name": "Construction",
+        "color": "#4fa8a0",
+        "startMonth": 3,
+        "durationMonths": 8,
+        "status": "not-started",
+        "notes": "Structure → MEP → finishes. Weekly photo reports."
+      },
+      {
+        "id": "ph4",
+        "name": "Interior & FF&E",
+        "color": "#a89a6f",
+        "startMonth": 9,
+        "durationMonths": 2,
+        "status": "not-started",
+        "notes": "Furniture install, styling, snagging list."
+      },
+      {
+        "id": "ph5",
+        "name": "Handover & Management",
+        "color": "#6fa87a",
+        "startMonth": 11,
+        "durationMonths": 2,
+        "status": "not-started",
+        "notes": "Final inspection, handover pack, rental onboarding."
+      }
+    ],
+    "revenue": {
+      "nightlyRate": 420,
+      "occupancyPct": 75,
+      "annualGrowthPct": 6,
+      "managementFeePct": 20,
+      "taxPct": 10,
+      "years": 10
+    },
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "updatedAt": "2026-11-29T04:00:59.747Z"
+  }
+]

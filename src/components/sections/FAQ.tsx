@@ -16,7 +16,7 @@ const faqs = [
   {
     question: "What ROI can I realistically expect?",
     answer:
-      "We typically project an annual ROI of 18–28% before tax, depending on villa type, occupancy, nightly rate, and management costs. The on-site ROI calculator lets you model different scenarios in real time.",
+      "We typically project an annual ROI of 13–20% before tax, depending on villa type, occupancy, nightly rate, and management costs. The on-site ROI calculator lets you model different scenarios in real time.",
   },
   {
     question: "Can foreigners own land or a villa in Bali?",

@@ -178,7 +178,7 @@ export function Hero() {
                     ease: [0.25, 0.1, 0.25, 1.0]
                   }}
                 >
-                  End-to-end land, build & management. 18–28% annual ROI.
+                  End-to-end land, build & management. 13–20% annual ROI.
                 </motion.p>
               </motion.div>
             </>

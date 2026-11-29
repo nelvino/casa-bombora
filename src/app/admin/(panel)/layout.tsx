@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { currentUser } from "@/lib/admin/auth";
+import { LogoutButton } from "@/components/admin/LogoutButton";
+
+export const dynamic = "force-dynamic";
+
+export const metadata = {
+  title: "Sales admin | Casa Bombora",
+  robots: { index: false, follow: false },
+};
+
+export default function AdminPanelLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  const user = currentUser();
+  if (!user) redirect("/admin/login");
+
+  return (
+    <div className="min-h-screen bg-alabaster">
+      <header className="sticky top-0 z-40 border-b border-gunmetal/10 bg-alabaster/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <Link href="/admin" className="flex items-baseline gap-2">
+            <span className="font-serif text-lg text-gunmetal">Casa Bombora</span>
+            <span className="text-[11px] uppercase tracking-[0.2em] text-blue-green">
+              Sales admin
+            </span>
+          </Link>
+          <div className="flex items-center gap-4">
+            <span className="hidden text-sm text-gunmetal/60 sm:block">{user.email}</span>
+            <LogoutButton />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">{children}</main>
+    </div>
+  );
+}
