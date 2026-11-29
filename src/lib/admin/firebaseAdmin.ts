@@ -51,6 +51,12 @@ function parseServiceAccount(): Record<string, unknown> | null {
 let _enabled: boolean | null = null;
 let _serviceAccount: Record<string, unknown> | null = null;
 
+/** Parsed project_id — also used by the jose-free token verifier. */
+export function serviceAccountProjectId(): string | null {
+  const sa = _serviceAccount ?? parseServiceAccount();
+  return (sa?.project_id as string) ?? null;
+}
+
 export function firebaseAdminEnabled(): boolean {
   if (_enabled !== null) return _enabled;
   _serviceAccount = parseServiceAccount();
@@ -72,11 +78,6 @@ async function adminApp(): Promise<App> {
   if (!serviceAccount)
     throw new Error("FIREBASE_SERVICE_ACCOUNT missing or invalid");
   return (_app = initializeApp({ credential: cert(serviceAccount) }));
-}
-
-export async function adminAuth() {
-  const { getAuth } = await import("firebase-admin/auth");
-  return getAuth(await adminApp());
 }
 
 export async function adminDb() {

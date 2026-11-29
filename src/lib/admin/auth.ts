@@ -55,26 +55,85 @@ export type IdTokenAuthResult =
     };
 
 /**
- * Firebase path: verify a client ID token, then resolve the user's role from
- * the `admins` Firestore collection (doc id = email, field `role`).
- * Unknown users get no session — add their email as an `admins` doc.
- * Returns typed errors so the UI can say WHY a sign-in was rejected.
+ * Firebase securetoken public certs (kid → PEM x509), fetched once per
+ * hour / on kid miss. Verified with Node crypto — no firebase-admin auth,
+ * no jwks-rsa, no ESM/CJS hazard.
+ */
+const SECURETOKEN_CERT_URL =
+  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+let _certs: Record<string, string> | null = null;
+let _certsAt = 0;
+
+async function googleCert(kid: string): Promise<string | null> {
+  if (!_certs || Date.now() - _certsAt > 3600_000 || !(kid in _certs)) {
+    try {
+      const r = await fetch(SECURETOKEN_CERT_URL, { cache: "no-store" });
+      if (!r.ok) return null;
+      _certs = (await r.json()) as Record<string, string>;
+      _certsAt = Date.now();
+    } catch {
+      return null;
+    }
+  }
+  return _certs?.[kid] ?? null;
+}
+
+/**
+ * Firebase path: verify a client ID token (RS256 against Google's
+ * securetoken x509 certs, aud/iss/exp claims checked), then resolve the
+ * user's role from the `admins` Firestore collection (doc id = email,
+ * field `role`). Unknown users get no session — add their email as an
+ * `admins` doc. Returns typed errors so the UI can say WHY a sign-in was
+ * rejected.
  */
 export async function userFromIdToken(idToken: string): Promise<IdTokenAuthResult> {
-  const { adminAuth, adminDb, firebaseAdminEnabled } = await import("./firebaseAdmin");
-  if (!firebaseAdminEnabled()) return { error: "unconfigured" };
+  const { adminDb, firebaseAdminEnabled, serviceAccountProjectId } =
+    await import("./firebaseAdmin");
+  const projectId =
+    serviceAccountProjectId() ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? null;
+  if (!projectId) return { error: "unconfigured", detail: "no firebase project id" };
 
-  let email: string | undefined;
-  let name: string | undefined;
+  const parts = idToken.split(".");
+  if (parts.length !== 3)
+    return { error: "invalid_token", detail: "malformed JWT" };
+  const [h, p, s] = parts;
+
+  let header: { kid?: string };
+  let claims: Record<string, unknown>;
   try {
-    const decoded = await (await adminAuth()).verifyIdToken(idToken);
-    email = decoded.email;
-    name = decoded.name;
+    header = JSON.parse(Buffer.from(h, "base64url").toString());
+    claims = JSON.parse(Buffer.from(p, "base64url").toString());
+  } catch {
+    return { error: "invalid_token", detail: "malformed JWT segments" };
+  }
+
+  if (claims.aud !== projectId)
+    return { error: "invalid_token", detail: `aud ${String(claims.aud)}` };
+  if (claims.iss !== `https://securetoken.google.com/${projectId}`)
+    return { error: "invalid_token", detail: `iss ${String(claims.iss)}` };
+  if (typeof claims.exp !== "number" || claims.exp * 1000 < Date.now())
+    return { error: "invalid_token", detail: "expired" };
+
+  const cert = header.kid ? await googleCert(header.kid) : null;
+  if (!cert)
+    return { error: "backend_error", detail: `google cert fetch failed kid=${header.kid}` };
+  let ok = false;
+  try {
+    ok = crypto
+      .createVerify("RSA-SHA256")
+      .update(`${h}.${p}`)
+      .verify(cert, s, "base64url");
   } catch (e) {
-    console.error("[admin] ID token verification failed:", e);
     return { error: "invalid_token", detail: e instanceof Error ? e.message : String(e) };
   }
-  if (!email) return { error: "invalid_token" };
+  if (!ok) return { error: "invalid_token", detail: "signature mismatch" };
+
+  const email = typeof claims.email === "string" ? claims.email : undefined;
+  if (!email) return { error: "invalid_token", detail: "no email claim" };
+  const name = typeof claims.name === "string" ? claims.name : email;
+
+  if (!firebaseAdminEnabled())
+    return { error: "unconfigured", detail: "no service account for role lookup" };
 
   try {
     const snap = await (await adminDb())

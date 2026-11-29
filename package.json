@@ -23,6 +23,7 @@
     "firebase-admin": "^14.5.1",
     "framer-motion": "^10.16.4",
     "gsap": "3.15.1",
+    "jose": "^6.2.18",
     "lucide-react": "^0.287.0",
     "next": "13.5.6",
     "pdfjs-dist": "^5.4.296",
