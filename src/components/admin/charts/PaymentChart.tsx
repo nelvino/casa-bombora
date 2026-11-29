@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { MonthSlice } from "@/lib/admin/calc";
-import { COST_CATEGORY_COLORS, fmtCompact, fmtMoney } from "@/lib/admin/calc";
+import { COST_CATEGORY_COLORS, DEFAULT_CURRENCY, fmtCompact, fmtMoney } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
 import { HoverTip } from "./HoverTip";
 
@@ -27,12 +27,16 @@ export function PaymentChart({
   height = 260,
   landColor = "#b08a4f",
   buildColor = "#445464",
+  currency = DEFAULT_CURRENCY,
 }: {
   slices: MonthSlice[];
   height?: number;
   landColor?: string;
   buildColor?: string;
+  currency?: string;
 }) {
+  const fm = (n: number) => fmtMoney(n, currency);
+  const fc = (n: number) => fmtCompact(n, currency);
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -100,14 +104,14 @@ export function PaymentChart({
           <g key={i}>
             <line x1={padL} x2={W - padR} y1={yBar(t)} y2={yBar(t)} stroke="#e5e0d5" strokeWidth="1" />
             <text x={padL - 8} y={yBar(t) + 4} textAnchor="end" fontSize="11" fill="#8a8578">
-              {fmtCompact(t)}
+              {fc(t)}
             </text>
           </g>
         ))}
         {/* right axis (cumulative) */}
         {cumTicks.map((t, i) => (
           <text key={i} x={W - padR + 8} y={yCum(t) + 4} textAnchor="start" fontSize="11" fill="#445464">
-            {fmtCompact(t)}
+            {fc(t)}
           </text>
         ))}
 
@@ -126,7 +130,7 @@ export function PaymentChart({
                   fill={landColor}
                   style={morph({ y: yBar(s.land), height: padT + ih - yBar(s.land) })}
                 >
-                  <title>{`${s.label} — land ${fmtCompact(s.land)}`}</title>
+                  <title>{`${s.label} — land ${fc(s.land)}`}</title>
                 </rect>
               )}
               {s.construction > 0 && (
@@ -143,7 +147,7 @@ export function PaymentChart({
                     height: yBar(s.land) - yBar(s.land + s.construction),
                   })}
                 >
-                  <title>{`${s.label} — construction ${fmtCompact(s.construction)}`}</title>
+                  <title>{`${s.label} — construction ${fc(s.construction)}`}</title>
                 </rect>
               )}
               {(() => {
@@ -164,7 +168,7 @@ export function PaymentChart({
                       fill={e.color ?? COST_CATEGORY_COLORS[e.category] ?? "#8a8a8a"}
                       style={morph({ y: y1, height: Math.max(2, y0 - y1) })}
                     >
-                      <title>{`${s.label} — ${e.label} ${fmtCompact(e.amount)}`}</title>
+                      <title>{`${s.label} — ${e.label} ${fc(e.amount)}`}</title>
                     </rect>
                   );
                 });
@@ -179,7 +183,7 @@ export function PaymentChart({
                   fontWeight="600"
                   fill="#3b3b36"
                 >
-                  {fmtCompact(s.total)}
+                  {fc(s.total)}
                 </text>
               )}
               {slices.length <= 24 ? (
@@ -210,7 +214,7 @@ export function PaymentChart({
             fill="#2f8f83"
             style={morph({ cx: x(i), cy: yCum(s.cumulative) })}
           >
-            <title>{`${s.label} — scheduled to date ${fmtCompact(s.cumulative)}`}</title>
+            <title>{`${s.label} — scheduled to date ${fc(s.cumulative)}`}</title>
           </circle>
         ))}
         <text x={W - padR} y={padT - 4} textAnchor="end" fontSize="11" fill="#2f8f83" fontWeight="600">
@@ -259,13 +263,13 @@ export function PaymentChart({
               title={slices[hover].label}
               rows={[
                 ...(slices[hover].land > 0
-                  ? [{ label: "Land", value: fmtMoney(slices[hover].land), color: landColor }]
+                  ? [{ label: "Land", value: fm(slices[hover].land), color: landColor }]
                   : []),
                 ...(slices[hover].construction > 0
                   ? [
                       {
                         label: "Construction",
-                        value: fmtMoney(slices[hover].construction),
+                        value: fm(slices[hover].construction),
                         color: buildColor,
                       },
                     ]
@@ -274,15 +278,15 @@ export function PaymentChart({
                   ? [
                       {
                         label: "One-off costs",
-                        value: fmtMoney(slices[hover].extrasTotal),
+                        value: fm(slices[hover].extrasTotal),
                         color: "#8a8578",
                       },
                     ]
                   : []),
-                { label: "Due this month", value: fmtMoney(slices[hover].total), color: "#1d2632" },
+                { label: "Due this month", value: fm(slices[hover].total), color: "#1d2632" },
                 {
                   label: "Scheduled to date",
-                  value: fmtMoney(slices[hover].cumulative),
+                  value: fm(slices[hover].cumulative),
                   color: "#2f8f83",
                 },
               ]}

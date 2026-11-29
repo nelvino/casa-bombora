@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  convertProjectAmounts,
   BALI_SEASONALITY,
+  DEFAULT_CURRENCY,
   contractPrice,
+  currencyOf,
   defaultBuildPlan,
   defaultLandPlan,
   extraTotal,
   fmtCompact,
+  fmtMoney,
   grandTotal,
   migrateProject,
   monthLabel,
@@ -16,6 +20,7 @@ import {
   paymentTimeline,
   phaseEndMonth,
   revenueWaterfall,
+  sanitizeProjectPatch,
   validateProject,
   hasBlockingErrors,
   yearlyProjections,
@@ -470,5 +475,57 @@ describe("helpers", () => {
     expect(fmtCompact(45_000)).toBe("$45.0K");
     expect(fmtCompact(150_000)).toBe("$150K");
     expect(fmtCompact(1_250_000)).toBe("$1.3M");
+  });
+
+  it("fmtMoney/fmtCompact use the right symbol per currency", () => {
+    expect(fmtMoney(12_500, "EUR")).toBe("€12,500");
+    expect(fmtMoney(16_000_000, "IDR")).toBe("Rp16,000,000");
+    expect(fmtMoney(12_500, "AUD")).toBe("A$12,500");
+    expect(fmtMoney(-500, "USD")).toBe("-$500");
+    expect(fmtCompact(40_600_000, "IDR")).toBe("Rp40.6M");
+    expect(fmtCompact(246_000, "GBP")).toBe("£246K");
+    expect(fmtCompact(1_500, "SGD")).toBe("S$1.5K");
+  });
+
+  it("currencyOf falls back to the app default for unknown codes", () => {
+    expect(currencyOf({ currency: "EUR" } as Project)).toBe("EUR");
+    expect(currencyOf({ currency: "BTC" } as Project)).toBe(DEFAULT_CURRENCY);
+    expect(currencyOf({ currency: "" } as Project)).toBe(DEFAULT_CURRENCY);
+  });
+
+  it("migrateProject backfills currency", () => {
+    const p = migrateProject({ ...project(), currency: undefined } as unknown as Project);
+    expect(p.currency).toBe(DEFAULT_CURRENCY);
+  });
+
+  it("sanitizeProjectPatch accepts known currencies and drops unknown", () => {
+    expect(sanitizeProjectPatch({ currency: "IDR" }).currency).toBe("IDR");
+    expect(sanitizeProjectPatch({ currency: "BTC" }).currency).toBeUndefined();
+    expect(sanitizeProjectPatch({ currency: 42 }).currency).toBeUndefined();
+  });
+});
+
+describe("currency conversion", () => {
+  it("convertProjectAmounts scales every monetary field, nothing else", () => {
+    const src = project({ currency: "USD" });
+    const patch = convertProjectAmounts(src, 1.5, "AUD");
+    expect(patch.landCost).toBe(150_000); // 100k * 1.5
+    expect(patch.buildCost).toBe(300_000); // 200k * 1.5
+    expect(patch.extraCosts?.[0].amount).toBe(7_500); // 5k * 1.5
+    expect(patch.revenue?.nightlyRate).toBe(600); // 400 * 1.5
+    expect(patch.revenue?.expenses?.[0].monthly).toBe(1_500); // 1000 * 1.5
+    // percentages and plans untouched
+    expect(patch.landPlan).toBeUndefined();
+    expect(patch.revenue?.occupancyPct).toBe(80);
+    expect(patch.revenue?.otaFeePct).toBe(15);
+  });
+
+  it("rounds IDR to the nearest 1,000", () => {
+    const src = project({ currency: "USD" });
+    const patch = convertProjectAmounts(src, 16_000, "IDR");
+    expect(patch.landCost).toBe(1_600_000_000);
+    expect(patch.revenue?.nightlyRate).toBe(6_400_000); // 400 * 16000
+    // expenses round to 1000s, not precise cents
+    for (const e of patch.revenue?.expenses ?? []) expect(e.monthly % 1000).toBe(0);
   });
 });

@@ -1,15 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import type { Project, ProjectStatus } from "@/lib/admin/types";
 import {
+  CURRENCIES,
   VILLA_TYPES,
   contractPrice,
+  convertProjectAmounts,
+  currencyOf,
   extraTotal,
   fmtMoney,
   grandTotal,
   monthLabel,
 } from "@/lib/admin/calc";
-import { Card, Field, inputCls } from "./ui";
+import { fxRate, type FxResult } from "@/lib/admin/fx";
+import { Card, Field, Modal, inputCls } from "./ui";
 
 export function OverviewTab({
   project,
@@ -18,7 +23,23 @@ export function OverviewTab({
   project: Project;
   update: (patch: Partial<Project>) => void;
 }) {
+  const cur = currencyOf(project);
+  const fm = (n: number) => fmtMoney(n, cur);
   const isCustomType = !VILLA_TYPES.some((t) => t.value === project.villaType && t.value !== "custom");
+  const [pendingCur, setPendingCur] = useState<string | null>(null);
+  const [fx, setFx] = useState<FxResult | null>(null);
+  const [fxLoading, setFxLoading] = useState(false);
+
+  function askCurrency(to: string) {
+    if (to === cur) return;
+    setPendingCur(to);
+    setFx(null);
+    setFxLoading(true);
+    fxRate(cur, to)
+      .then(setFx)
+      .catch(() => setFx(null))
+      .finally(() => setFxLoading(false));
+  }
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -73,6 +94,19 @@ export function OverviewTab({
               />
             </Field>
           )}
+          <Field label="Proposal currency">
+            <select
+              className={inputCls}
+              value={cur}
+              onChange={(e) => askCurrency(e.target.value)}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.label} ({c.symbol})
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Start date">
             <input
               type="date"
@@ -132,15 +166,15 @@ export function OverviewTab({
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Contract (land + build)</dt>
-              <dd className="font-medium text-gunmetal">{fmtMoney(contractPrice(project))}</dd>
+              <dd className="font-medium text-gunmetal">{fm(contractPrice(project))}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Extra costs</dt>
-              <dd className="font-medium text-gunmetal">{fmtMoney(extraTotal(project))}</dd>
+              <dd className="font-medium text-gunmetal">{fm(extraTotal(project))}</dd>
             </div>
             <div className="flex justify-between border-t border-gunmetal/10 pt-2">
               <dt className="font-medium text-gunmetal">Grand total</dt>
-              <dd className="font-serif text-xl text-blue-green">{fmtMoney(grandTotal(project))}</dd>
+              <dd className="font-serif text-xl text-blue-green">{fm(grandTotal(project))}</dd>
             </div>
             <div className="flex justify-between pt-1 text-xs text-gunmetal/50">
               <dt>Handover</dt>
@@ -149,6 +183,70 @@ export function OverviewTab({
           </dl>
         </Card>
       </div>
+
+      <Modal
+        open={pendingCur !== null}
+        onClose={() => setPendingCur(null)}
+        title="Switch proposal currency"
+      >
+        {pendingCur && (
+          <div className="space-y-4">
+            <p className="text-sm text-gunmetal/70">
+              Switching <strong>{cur}</strong> → <strong>{pendingCur}</strong>. Convert every
+              amount (land, build, one-off costs, nightly rate, monthly expenses) at the
+              exchange rate, or just relabel the currency and keep the numbers as they are?
+            </p>
+            <div className="rounded-lg bg-gunmetal/5 px-3 py-2.5 text-sm text-gunmetal">
+              {fxLoading && "Checking exchange rate…"}
+              {!fxLoading && fx && (
+                <>
+                  1 {cur} ={" "}
+                  <strong>
+                    {new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(fx.rate)}{" "}
+                    {pendingCur}
+                  </strong>{" "}
+                  <span className="text-xs text-gunmetal/50">
+                    ({fx.source === "live" ? `live ECB rate · ${fx.date ?? "today"}` : "approximate built-in rate"})
+                  </span>
+                </>
+              )}
+              {!fxLoading && !fx &&
+                "Couldn't fetch a rate — you can still relabel, or cancel and try again."}
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                onClick={() => setPendingCur(null)}
+                className="rounded-lg border border-gunmetal/15 px-4 py-2 text-sm text-gunmetal/70 hover:bg-gunmetal/5"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  update({ currency: pendingCur });
+                  setPendingCur(null);
+                }}
+                className="rounded-lg border border-gunmetal/15 px-4 py-2 text-sm text-gunmetal hover:bg-gunmetal/5"
+              >
+                Relabel only
+              </button>
+              <button
+                disabled={!fx}
+                onClick={() => {
+                  if (!fx) return;
+                  update({
+                    ...convertProjectAmounts(project, fx.rate, pendingCur),
+                    currency: pendingCur,
+                  });
+                  setPendingCur(null);
+                }}
+                className="rounded-lg bg-gunmetal px-4 py-2 text-sm font-medium text-alabaster hover:bg-gunmetal/90 disabled:opacity-50"
+              >
+                Convert amounts
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

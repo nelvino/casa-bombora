@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { MonthlyProjection } from "@/lib/admin/calc";
-import { fmtCompact, fmtMoney } from "@/lib/admin/calc";
+import { DEFAULT_CURRENCY, fmtCompact, fmtMoney } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
 import { HoverTip } from "./HoverTip";
 
@@ -22,7 +22,17 @@ const morph = (props: Record<string, number>): CSSProperties =>
  *   ADR             (line, left $ axis)
  *   Occupancy       (line, right % axis)
  */
-export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjection[]; height?: number }) {
+export function ProjectionChart({
+  data,
+  height = 260,
+  currency = DEFAULT_CURRENCY,
+}: {
+  data: MonthlyProjection[];
+  height?: number;
+  currency?: string;
+}) {
+  const fm = (n: number) => fmtMoney(n, currency);
+  const fc = (n: number) => fmtCompact(n, currency);
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -81,7 +91,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
           <g key={i}>
             <line x1={padL} x2={W - padR} y1={yMoney(t)} y2={yMoney(t)} stroke="#e5e0d5" strokeWidth="1" />
             <text x={padL - 8} y={yMoney(t) + 4} textAnchor="end" fontSize="11" fill="#8a8578">
-              {fmtCompact(t)}
+              {fc(t)}
             </text>
           </g>
         ))}
@@ -107,7 +117,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
               opacity="0.8"
               style={morph({ y: yMoney(d.revenue), height: padT + ih - yMoney(d.revenue) })}
             >
-              <title>{`${d.month} — revenue ${fmtCompact(d.revenue)}`}</title>
+              <title>{`${d.month} — revenue ${fc(d.revenue)}`}</title>
             </rect>
           );
         })}
@@ -139,7 +149,7 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
               fill="#445464"
               style={morph({ cx: x(i), cy: yMoney(d.adr * 30) })}
             >
-              <title>{`${d.month} — ADR ${fmtCompact(d.adr)}`}</title>
+              <title>{`${d.month} — ADR ${fc(d.adr)}`}</title>
             </circle>
             <circle
               data-dot
@@ -198,9 +208,9 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
               anchorY={yMoney(data[hover].revenue)}
               title={data[hover].month}
               rows={[
-                { label: "Gross revenue", value: fmtMoney(data[hover].gross), color: "#8db8d9" },
-                { label: "Owner net", value: fmtMoney(data[hover].net), color: "#2f8f83" },
-                { label: "ADR", value: fmtMoney(data[hover].adr), color: "#445464" },
+                { label: "Gross revenue", value: fm(data[hover].gross), color: "#8db8d9" },
+                { label: "Owner net", value: fm(data[hover].net), color: "#2f8f83" },
+                { label: "ADR", value: fm(data[hover].adr), color: "#445464" },
                 {
                   label: "Occupancy",
                   value: `${data[hover].occupancyPct.toFixed(0)}%`,

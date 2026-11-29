@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { ExpenseItem, Project, RevenueAssumptions } from "@/lib/admin/types";
 import {
   annualExpenses,
+  currencyOf,
   fmtCompact,
   fmtMoney,
   grandTotal,
@@ -26,6 +27,9 @@ export function ReturnsTab({
   update: (patch: Partial<Project>) => void;
 }) {
   const [scenario, setScenario] = useState<RevenueScenario>("default");
+  const cur = currencyOf(project);
+  const fm = (n: number) => fmtMoney(n, cur);
+  const fc = (n: number) => fmtCompact(n, cur);
   const yearly = yearlyProjections(project, scenario);
   const monthly = monthlyProjections(project, scenario);
   const r = project.revenue;
@@ -164,11 +168,11 @@ export function ReturnsTab({
           <dl className="space-y-3 text-sm">
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Total investment</dt>
-              <dd className="font-medium">{fmtMoney(grandTotal(project))}</dd>
+              <dd className="font-medium">{fm(grandTotal(project))}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 gross</dt>
-              <dd className="font-medium">{y1 ? fmtMoney(y1.gross) : "—"}</dd>
+              <dd className="font-medium">{y1 ? fm(y1.gross) : "—"}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 gross yield</dt>
@@ -180,7 +184,7 @@ export function ReturnsTab({
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 net revenue</dt>
-              <dd className="font-medium">{y1 ? fmtMoney(y1.net) : "—"}</dd>
+              <dd className="font-medium">{y1 ? fm(y1.net) : "—"}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 net ROI</dt>
@@ -199,35 +203,41 @@ export function ReturnsTab({
       </div>
 
       <Card title="First-year monthly performance (seasonal)">
-        <ProjectionChart data={monthly} />
+        <ProjectionChart data={monthly} currency={cur} />
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="Revenue waterfall — Year 1">
           <div className="space-y-1.5">
             <WaterfallRow
+              currency={cur}
               icon="up"
               label="Gross revenue"
               value={waterfall?.gross ?? 0}
               variant="header"
             />
             <WaterfallRow
+              currency={cur}
               label={`OTA platform fee (${r.otaFeePct}%)`}
               value={-(waterfall?.ota ?? 0)}
             />
             <WaterfallRow
+              currency={cur}
               label={`Management fee (${r.managementFeePct}% of after-OTA)`}
               value={-(waterfall?.management ?? 0)}
             />
             <WaterfallRow
+              currency={cur}
               label={`PB1 tax (${r.pb1Pct}% inclusive)`}
               value={-(waterfall?.pb1 ?? 0)}
             />
             <WaterfallRow
+              currency={cur}
               label="Operating expenses"
               value={-(waterfall?.expenses ?? 0)}
             />
             <WaterfallRow
+              currency={cur}
               icon="down"
               label="Owner net income"
               value={waterfall?.net ?? 0}
@@ -249,17 +259,17 @@ export function ReturnsTab({
           <div className="mb-3 grid grid-cols-2 gap-3">
             <div className="rounded-lg bg-gunmetal/5 px-4 py-3 text-center">
               <div className="text-xs uppercase tracking-wide text-gunmetal/50">Monthly</div>
-              <div className="font-serif text-xl text-gunmetal">{fmtMoney(opexMonthly)}</div>
+              <div className="font-serif text-xl text-gunmetal">{fm(opexMonthly)}</div>
             </div>
             <div className="rounded-lg bg-gunmetal/5 px-4 py-3 text-center">
               <div className="text-xs uppercase tracking-wide text-gunmetal/50">Annual</div>
-              <div className="font-serif text-xl text-gunmetal">{fmtMoney(annualExpenses(r))}</div>
+              <div className="font-serif text-xl text-gunmetal">{fm(annualExpenses(r))}</div>
             </div>
           </div>
           {units > 1 && (
             <p className="mb-3 rounded-lg bg-gunmetal/5 px-3 py-2 text-xs text-gunmetal/60">
               Costs are entered per villa — the project has {units} villas, so totals are
-              multiplied by {units} ({fmtMoney(annualExpenses(r) * units)}/yr).
+              multiplied by {units} ({fm(annualExpenses(r) * units)}/yr).
             </p>
           )}
           <div className="space-y-2">
@@ -323,14 +333,14 @@ export function ReturnsTab({
                   <td className="py-2 pr-3 font-medium text-gunmetal">{m.month}</td>
                   <td className="py-2 pr-3 text-gunmetal/70">{m.occupancyPct.toFixed(0)}%</td>
                   <td className="py-2 pr-3 text-gunmetal/70">{m.nights.toFixed(0)}</td>
-                  <td className="py-2 pr-3 text-gunmetal/70">{fmtCompact(m.adr)}</td>
-                  <td className="py-2 pr-3 text-gunmetal/70">{fmtCompact(m.gross)}</td>
-                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.pb1)}</td>
-                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.ota)}</td>
-                  <td className="py-2 pr-3 text-blue-green">{fmtCompact(m.afterOta)}</td>
-                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.management)}</td>
-                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.expenses)}</td>
-                  <td className="py-2 font-medium text-gunmetal">{fmtCompact(m.net)}</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{fc(m.adr)}</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{fc(m.gross)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fc(m.pb1)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fc(m.ota)}</td>
+                  <td className="py-2 pr-3 text-blue-green">{fc(m.afterOta)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fc(m.management)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fc(m.expenses)}</td>
+                  <td className="py-2 font-medium text-gunmetal">{fc(m.net)}</td>
                 </tr>
               ))}
             </tbody>
@@ -356,13 +366,13 @@ export function ReturnsTab({
               {yearly.map((y) => (
                 <tr key={y.year} className="border-b border-gunmetal/5 last:border-0">
                   <td className="py-2 pr-4 font-medium text-gunmetal">{y.year}</td>
-                  <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.gross)}</td>
+                  <td className="py-2 pr-4 text-gunmetal/70">{fc(y.gross)}</td>
                   <td className="py-2 pr-4 text-red-500/80">
-                    {fmtCompact(y.ota + y.management + y.pb1 + y.expenses)}
+                    {fc(y.ota + y.management + y.pb1 + y.expenses)}
                   </td>
-                  <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.net)}</td>
+                  <td className="py-2 pr-4 text-gunmetal/70">{fc(y.net)}</td>
                   <td className="py-2 pr-4 font-medium text-blue-green">{y.roiPct.toFixed(1)}%</td>
-                  <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.cumulativeNet)}</td>
+                  <td className="py-2 pr-4 text-gunmetal/70">{fc(y.cumulativeNet)}</td>
                   <td className="py-2 text-gunmetal/70">
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-gunmetal/10">
@@ -389,11 +399,13 @@ function WaterfallRow({
   label,
   value,
   variant,
+  currency,
 }: {
   icon?: "up" | "down";
   label: string;
   value: number;
   variant?: "header" | "footer";
+  currency: string;
 }) {
   const base =
     variant === "header"
@@ -410,7 +422,7 @@ function WaterfallRow({
         {label}
       </span>
       <span className={variant ? "text-gunmetal" : "text-red-500/90"}>
-        {value < 0 ? `– ${fmtMoney(-value)}` : fmtMoney(value)}
+        {value < 0 ? `– ${fmtMoney(-value, currency)}` : fmtMoney(value, currency)}
       </span>
     </div>
   );

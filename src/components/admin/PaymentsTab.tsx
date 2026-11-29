@@ -5,6 +5,7 @@ import type { CostCategory, PaymentStep, Project } from "@/lib/admin/types";
 import {
   COST_CATEGORY_LABELS,
   COST_CATEGORY_COLORS,
+  currencyOf,
   landColor,
   buildColor,
   extraTotal,
@@ -30,6 +31,9 @@ export function PaymentsTab({
   project: Project;
   update: (patch: Partial<Project>) => void;
 }) {
+  const cur = currencyOf(project);
+  const fm = (n: number) => fmtMoney(n, cur);
+  const fc = (n: number) => fmtCompact(n, cur);
   const slices = paymentTimeline(project);
   const landPct = planTotalPct(project.landPlan);
   const buildPct = planTotalPct(project.buildPlan);
@@ -44,10 +48,10 @@ export function PaymentsTab({
   }
 
   const stats = [
-    { label: "Land cost", value: fmtMoney(project.landCost) },
-    { label: "Build cost", value: fmtMoney(project.buildCost) },
-    { label: "One-off costs", value: fmtMoney(extraTotal(project)) },
-    { label: "Grand total", value: fmtMoney(grandTotal(project)) },
+    { label: "Land cost", value: fm(project.landCost) },
+    { label: "Build cost", value: fm(project.buildCost) },
+    { label: "One-off costs", value: fm(extraTotal(project)) },
+    { label: "Grand total", value: fm(grandTotal(project)) },
     {
       label: "Plans coverage",
       value: `Land ${landPct.toFixed(0)}% · Build ${buildPct.toFixed(0)}%`,
@@ -88,7 +92,7 @@ export function PaymentsTab({
               </span>
             ))}
         </div>
-        <PaymentChart slices={slices} landColor={landC} buildColor={buildC} />
+        <PaymentChart slices={slices} landColor={landC} buildColor={buildC} currency={cur} />
       </Card>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -97,6 +101,7 @@ export function PaymentsTab({
           base={project.landCost}
           baseName="land cost"
           accent={landC}
+          currency={cur}
           plan={project.landPlan}
           startDate={project.startDate}
           maxMonth={Math.max(0, project.buildMonths - 1)}
@@ -108,6 +113,7 @@ export function PaymentsTab({
           base={project.buildCost}
           baseName="build cost"
           accent={buildC}
+          currency={cur}
           plan={project.buildPlan}
           startDate={project.startDate}
           maxMonth={Math.max(0, project.buildMonths - 1)}
@@ -229,20 +235,20 @@ export function PaymentsTab({
                 <tr key={s.month} className="border-b border-gunmetal/5 last:border-0">
                   <td className="py-2 pr-4 font-medium text-gunmetal">{s.label}</td>
                   <td className="py-2 pr-4 text-gunmetal/70">
-                    {s.land > 0 ? fmtMoney(s.land) : "—"}
+                    {s.land > 0 ? fm(s.land) : "—"}
                   </td>
                   <td className="py-2 pr-4 text-gunmetal/70">
-                    {s.construction > 0 ? fmtMoney(s.construction) : "—"}
+                    {s.construction > 0 ? fm(s.construction) : "—"}
                   </td>
                   <td className="py-2 pr-4 text-gunmetal/70">
                     {s.extras.length
-                      ? s.extras.map((e) => `${e.label} (${fmtCompact(e.amount)})`).join(", ")
+                      ? s.extras.map((e) => `${e.label} (${fc(e.amount)})`).join(", ")
                       : "—"}
                   </td>
                   <td className="py-2 pr-4 font-medium text-gunmetal">
-                    {s.total > 0 ? fmtMoney(s.total) : "—"}
+                    {s.total > 0 ? fm(s.total) : "—"}
                   </td>
-                  <td className="py-2 text-blue-green">{fmtMoney(s.cumulative)}</td>
+                  <td className="py-2 text-blue-green">{fm(s.cumulative)}</td>
                 </tr>
               ))}
             </tbody>
@@ -258,6 +264,7 @@ function PlanEditor({
   base,
   baseName,
   accent,
+  currency,
   plan,
   startDate,
   maxMonth,
@@ -265,10 +272,11 @@ function PlanEditor({
   onColorChange,
 }: {
   title: string;
-  /** the $ amount this plan is a percentage of */
+  /** the amount this plan is a percentage of */
   base: number;
   baseName: string;
   accent: string;
+  currency: string;
   plan: PaymentStep[];
   startDate: string;
   maxMonth: number;
@@ -315,8 +323,8 @@ function PlanEditor({
       }
     >
       <p className="mb-3 text-xs text-gunmetal/50">
-        % of the {baseName} ({fmtMoney(base)}) due each month. Must total 100% — going over is
-        highlighted, not blocked.
+        % of the {baseName} ({fmtMoney(base, currency)}) due each month. Must total 100% —
+        going over is highlighted, not blocked.
       </p>
       <div className="space-y-2">
         {plan.length === 0 && (

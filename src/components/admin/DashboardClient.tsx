@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/anim";
 import { StatusPill } from "./ui";
 
@@ -58,6 +58,21 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function duplicate(id: string) {
+    setError(null);
+    const res = await fetch("/api/admin/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ duplicateId: id }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(res.status === 403 ? "Your account is read-only." : body.error ?? "Duplicate failed");
+      return;
+    }
+    router.push(`/admin/projects/${body.id}`);
   }
 
   async function remove(id: string, name: string) {
@@ -139,6 +154,13 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
                       >
                         <ExternalLink className="h-4 w-4" />
                       </a>
+                      <button
+                        onClick={() => duplicate(p.id)}
+                        title="Duplicate proposal"
+                        className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-gunmetal/5 hover:text-blue-green"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
                       <button
                         onClick={() => remove(p.id, p.projectName)}
                         title="Delete project"

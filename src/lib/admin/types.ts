@@ -83,7 +83,8 @@ export interface Project {
   projectName: string;
   villaCount: number;
   villaType: string;
-  currency: "USD";
+  /** ISO code from CURRENCIES — every amount on this proposal is in it */
+  currency: string;
   landCost: number;
   buildCost: number;
   /** chart colours for the two payment streams */

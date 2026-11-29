@@ -4,6 +4,8 @@ import { projects } from "@/lib/admin/store";
 import {
   buildColor,
   contractPrice,
+  currencyLabel,
+  currencyOf,
   fmtCompact,
   fmtMoney,
   grandTotal,
@@ -48,6 +50,9 @@ export default async function ProposalPage({ params }: { params: { slug: string 
   const project = await projects.getBySlug(params.slug);
   if (!project || project.status === "archived") notFound();
 
+  const cur = currencyOf(project);
+  const fm = (n: number) => fmtMoney(n, cur);
+  const fc = (n: number) => fmtCompact(n, cur);
   const slices = paymentTimeline(project);
   const monthly = monthlyProjections(project);
   const yearly = yearlyProjections(project);
@@ -85,12 +90,15 @@ export default async function ProposalPage({ params }: { params: { slug: string 
             {project.villaCount}× {villaTypeLabel(project.villaType)} in Uluwatu, Bali ·{" "}
             {project.buildMonths}-month build
           </p>
+          <p className="mt-2 inline-block rounded-full border border-gunmetal/15 bg-gunmetal/5 px-3 py-1 text-xs font-medium tracking-wide text-gunmetal/70">
+            All amounts in {currencyLabel(cur)}
+          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            ["Total investment", fmtMoney(grandTotal(project))],
-            ["Land + build", fmtMoney(contractPrice(project))],
+            ["Total investment", fm(grandTotal(project))],
+            ["Land + build", fm(contractPrice(project))],
             ["Handover", monthLabel(project.startDate, project.buildMonths)],
             ["Projected yr-1 ROI", y1 ? `${y1.roiPct.toFixed(1)}%` : "—"],
           ].map(([label, value]) => (
@@ -112,6 +120,7 @@ export default async function ProposalPage({ params }: { params: { slug: string 
             slices={slices}
             landColor={landColor(project)}
             buildColor={buildColor(project)}
+            currency={cur}
           />
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gunmetal/60">
             <span className="flex items-center gap-1.5">
@@ -143,18 +152,18 @@ export default async function ProposalPage({ params }: { params: { slug: string 
                     <tr key={s.month} className="border-b border-gunmetal/5 last:border-0">
                       <td className="py-2 pr-4 font-medium text-gunmetal">{s.label}</td>
                       <td className="py-2 pr-4 text-gunmetal/70">
-                        {s.land > 0 ? fmtMoney(s.land) : "—"}
+                        {s.land > 0 ? fm(s.land) : "—"}
                       </td>
                       <td className="py-2 pr-4 text-gunmetal/70">
-                        {s.construction > 0 ? fmtMoney(s.construction) : "—"}
+                        {s.construction > 0 ? fm(s.construction) : "—"}
                       </td>
                       <td className="py-2 pr-4 text-gunmetal/70">
                         {s.extras.length
-                          ? s.extras.map((e) => `${e.label} (${fmtCompact(e.amount)})`).join(", ")
+                          ? s.extras.map((e) => `${e.label} (${fc(e.amount)})`).join(", ")
                           : "—"}
                       </td>
-                      <td className="py-2 pr-4 font-medium text-gunmetal">{fmtMoney(s.total)}</td>
-                      <td className="py-2 text-blue-green">{fmtMoney(s.cumulative)}</td>
+                      <td className="py-2 pr-4 font-medium text-gunmetal">{fm(s.total)}</td>
+                      <td className="py-2 text-blue-green">{fm(s.cumulative)}</td>
                     </tr>
                   ))}
               </tbody>
@@ -187,15 +196,15 @@ export default async function ProposalPage({ params }: { params: { slug: string 
 
         <Section
           title="What your villa can earn"
-          sub={`Based on ${fmtMoney(project.revenue.nightlyRate)}/night, ${project.revenue.occupancyPct}% occupancy, ${project.revenue.annualGrowthPct}% annual growth — after ${project.revenue.otaFeePct}% OTA commission, ${project.revenue.managementFeePct}% management, ${project.revenue.pb1Pct}% PB1 tax and operating costs.`}
+          sub={`Based on ${fm(project.revenue.nightlyRate)}/night, ${project.revenue.occupancyPct}% occupancy, ${project.revenue.annualGrowthPct}% annual growth — after ${project.revenue.otaFeePct}% OTA commission, ${project.revenue.managementFeePct}% management, ${project.revenue.pb1Pct}% PB1 tax and operating costs.`}
         >
-          <ProjectionChart data={monthly} />
+          <ProjectionChart data={monthly} currency={cur} />
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-alabaster/70 p-4 text-center">
               <p className="text-[11px] uppercase tracking-wide text-gunmetal/50">
                 Year 1 net income
               </p>
-              <p className="mt-1 font-serif text-xl text-gunmetal">{y1 ? fmtMoney(y1.net) : "—"}</p>
+              <p className="mt-1 font-serif text-xl text-gunmetal">{y1 ? fm(y1.net) : "—"}</p>
             </div>
             <div className="rounded-xl bg-alabaster/70 p-4 text-center">
               <p className="text-[11px] uppercase tracking-wide text-gunmetal/50">Year 1 ROI</p>
@@ -226,9 +235,9 @@ export default async function ProposalPage({ params }: { params: { slug: string 
                 {yearly.map((y) => (
                   <tr key={y.year} className="border-b border-gunmetal/5 last:border-0">
                     <td className="py-2 pr-4 font-medium text-gunmetal">{y.year}</td>
-                    <td className="py-2 pr-4 text-gunmetal/70">{fmtMoney(y.net)}</td>
+                    <td className="py-2 pr-4 text-gunmetal/70">{fm(y.net)}</td>
                     <td className="py-2 pr-4 text-blue-green">{y.roiPct.toFixed(1)}%</td>
-                    <td className="py-2 text-gunmetal/70">{fmtMoney(y.cumulativeNet)}</td>
+                    <td className="py-2 text-gunmetal/70">{fm(y.cumulativeNet)}</td>
                   </tr>
                 ))}
               </tbody>

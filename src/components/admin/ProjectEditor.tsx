@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Copy, ExternalLink } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/anim";
 import type { Project } from "@/lib/admin/types";
-import { hasBlockingErrors, validateProject } from "@/lib/admin/calc";
+import { currencyOf, hasBlockingErrors, validateProject } from "@/lib/admin/calc";
 import { OverviewTab } from "./OverviewTab";
 import { PaymentsTab } from "./PaymentsTab";
 import { StagesTab } from "./StagesTab";
@@ -117,7 +117,13 @@ export function ProjectEditor({ initial }: { initial: Project }) {
           <div>
             <h1 className="font-serif text-2xl text-gunmetal">{project.projectName}</h1>
             <p className="text-sm text-gunmetal/60">
-              {project.customerName || "No customer"} · <StatusPill status={project.status} />
+              {project.customerName || "No customer"} · <StatusPill status={project.status} />{" "}
+              <span
+                className="ml-1 inline-block rounded-full border border-blue-green/30 bg-blue-green/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-blue-green"
+                title="Every amount on this proposal is in this currency"
+              >
+                {currencyOf(project)}
+              </span>
             </p>
           </div>
         </div>

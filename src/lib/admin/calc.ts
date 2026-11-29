@@ -304,6 +304,8 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
   for (const k of ["landColor", "buildColor"] as const) if (str(src[k])) out[k] = src[k];
   if (src.status === "draft" || src.status === "active" || src.status === "archived")
     out.status = src.status;
+  if (str(src.currency) && CURRENCIES.some((c) => c.code === src.currency))
+    out.currency = src.currency;
   for (const k of ["villaCount", "landCost", "buildCost", "buildMonths"] as const)
     if (num(src[k])) out[k] = src[k];
 
@@ -492,18 +494,80 @@ export function phaseEndMonth(ph: Phase): number {
   return ph.startMonth + Math.max(0, ph.durationMonths - 1);
 }
 
-export function fmtMoney(n: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(n);
+/** Supported proposal currencies — code → display symbol + human label. */
+export const CURRENCIES = [
+  { code: "USD", symbol: "$", label: "US Dollar" },
+  { code: "EUR", symbol: "€", label: "Euro" },
+  { code: "AUD", symbol: "A$", label: "Australian Dollar" },
+  { code: "GBP", symbol: "£", label: "British Pound" },
+  { code: "SGD", symbol: "S$", label: "Singapore Dollar" },
+  { code: "IDR", symbol: "Rp", label: "Indonesian Rupiah" },
+] as const;
+
+/** App-wide default — override with NEXT_PUBLIC_ADMIN_CURRENCY in env. */
+export const DEFAULT_CURRENCY =
+  process.env.NEXT_PUBLIC_ADMIN_CURRENCY || "USD";
+
+/** The project's currency, falling back to the app default for unknown codes. */
+export function currencyOf(p: Pick<Project, "currency">): string {
+  return CURRENCIES.some((c) => c.code === p.currency)
+    ? p.currency
+    : DEFAULT_CURRENCY;
 }
 
-export function fmtCompact(n: number): string {
-  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(n) >= 1_000) return `$${(n / 1_000).toFixed(n >= 100_000 ? 0 : 1)}K`;
-  return `$${n.toFixed(0)}`;
+export function currencySymbol(code: string): string {
+  return CURRENCIES.find((c) => c.code === code)?.symbol ?? `${code} `;
+}
+
+/** "Euro (EUR)" — for select options and the /p page disclaimer. */
+export function currencyLabel(code: string): string {
+  const c = CURRENCIES.find((x) => x.code === code);
+  return c ? `${c.label} (${c.code})` : code;
+}
+
+export function fmtMoney(n: number, currency = DEFAULT_CURRENCY): string {
+  const num = Math.round(Math.abs(n)).toLocaleString("en-US");
+  return `${n < 0 ? "-" : ""}${currencySymbol(currency)}${num}`;
+}
+
+export function fmtCompact(n: number, currency = DEFAULT_CURRENCY): string {
+  const sym = currencySymbol(currency);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000)
+    return `${sign}${sym}${(abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1)}K`;
+  return `${sign}${sym}${abs.toFixed(0)}`;
+}
+
+/** Sensible rounding per currency — IDR to the nearest 1,000, rest to whole units. */
+export function roundForCurrency(code: string, n: number): number {
+  return code === "IDR" ? Math.round(n / 1000) * 1000 : Math.round(n);
+}
+
+/**
+ * Multiplies every monetary field of a project by `rate` — used when the
+ * user switches a proposal's currency and chooses "convert". Percentages,
+ * plans, dates and counts are untouched (they're currency-independent);
+ * only absolute amounts move: land/build costs, one-off costs, nightly
+ * rate, and monthly expenses.
+ */
+export function convertProjectAmounts(
+  p: Project,
+  rate: number,
+  to: string,
+): Partial<Project> {
+  const conv = (n: number) => roundForCurrency(to, n * rate);
+  return {
+    landCost: conv(p.landCost),
+    buildCost: conv(p.buildCost),
+    extraCosts: p.extraCosts.map((e) => ({ ...e, amount: conv(e.amount) })),
+    revenue: {
+      ...p.revenue,
+      nightlyRate: conv(p.revenue.nightlyRate),
+      expenses: p.revenue.expenses.map((e) => ({ ...e, monthly: conv(e.monthly) })),
+    },
+  };
 }
 
 export function uid(): string {
@@ -591,6 +655,7 @@ export function migrateProject(raw: Project): Project {
     ...raw,
     revenue,
     villaCount: raw.villaCount ?? 1,
+    currency: raw.currency ?? DEFAULT_CURRENCY,
     landCost: raw.landCost ?? 0,
     buildCost: raw.buildCost ?? 0,
     buildMonths: raw.buildMonths ?? 12,
@@ -626,7 +691,7 @@ export function newProject(seed?: Partial<Project>): Project {
     projectName: "New villa project",
     villaCount: 1,
     villaType: "2-level-2br",
-    currency: "USD",
+    currency: DEFAULT_CURRENCY,
     landCost: 0,
     buildCost: 0,
     buildMonths,
