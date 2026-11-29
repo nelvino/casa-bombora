@@ -12,6 +12,22 @@ import type { App } from "firebase-admin/app";
  * failure and falls back to the JSON store.
  */
 
+/**
+ * Env dashboards mangle private keys in every conceivable way — escaped
+ * "\n" kept literally, or newlines stripped flat. Rebuild a valid PEM in
+ * all cases so the credential works regardless of how it was pasted.
+ */
+function normalizePrivateKey(k: unknown): unknown {
+  if (typeof k !== "string") return k;
+  const unescaped = k.replace(/\\n/g, "\n");
+  if (unescaped.includes("\n")) return unescaped;
+  const m = unescaped.match(/-----BEGIN ([A-Z ]+)-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END \1-----/);
+  if (!m) return k;
+  const body = m[2].replace(/\s+/g, "");
+  const wrapped = body.match(/.{1,64}/g)?.join("\n") ?? body;
+  return `-----BEGIN ${m[1]}-----\n${wrapped}\n-----END ${m[1]}-----`;
+}
+
 function parseServiceAccount(): Record<string, unknown> | null {
   let raw = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
   if (!raw) return null;
@@ -25,6 +41,7 @@ function parseServiceAccount(): Record<string, unknown> | null {
     const json = raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
     const parsed = JSON.parse(json);
     if (!parsed?.project_id || !parsed?.private_key || !parsed?.client_email) return null;
+    parsed.private_key = normalizePrivateKey(parsed.private_key);
     return parsed;
   } catch {
     return null;

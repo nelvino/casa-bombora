@@ -16,7 +16,10 @@ export async function POST(req: NextRequest) {
   if (idToken) {
     const result = await userFromIdToken(String(idToken));
     if ("error" in result) {
-      return NextResponse.json({ error: result.error }, { status: 401 });
+      return NextResponse.json(
+        { error: result.error, detail: result.detail },
+        { status: 401 },
+      );
     }
     user = result.user;
   } else {

@@ -48,7 +48,11 @@ export function verifyCredentials(email: string, password: string): AdminUser | 
 
 export type IdTokenAuthResult =
   | { user: AdminUser }
-  | { error: "unconfigured" | "invalid_token" | "not_admin" | "backend_error" };
+  | {
+      error: "unconfigured" | "invalid_token" | "not_admin" | "backend_error";
+      /** underlying error message — for diagnosis, shown to the admin */
+      detail?: string;
+    };
 
 /**
  * Firebase path: verify a client ID token, then resolve the user's role from
@@ -68,7 +72,7 @@ export async function userFromIdToken(idToken: string): Promise<IdTokenAuthResul
     name = decoded.name;
   } catch (e) {
     console.error("[admin] ID token verification failed:", e);
-    return { error: "invalid_token" };
+    return { error: "invalid_token", detail: e instanceof Error ? e.message : String(e) };
   }
   if (!email) return { error: "invalid_token" };
 
@@ -85,7 +89,7 @@ export async function userFromIdToken(idToken: string): Promise<IdTokenAuthResul
     return { user: { email, name: name ?? email, role } };
   } catch (e) {
     console.error("[admin] admins collection lookup failed:", e);
-    return { error: "backend_error" };
+    return { error: "backend_error", detail: e instanceof Error ? e.message : String(e) };
   }
 }
 
