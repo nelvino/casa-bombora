@@ -1,12 +1,15 @@
-import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import type { App } from "firebase-admin/app";
 
 /**
  * Server-side Firebase Admin — active only when FIREBASE_SERVICE_ACCOUNT
  * contains a parseable service-account JSON (raw JSON, quoted, or base64).
  * A missing OR malformed value falls back to the local JSON store +
  * hardcoded login, so a bad env paste never takes the site down.
+ *
+ * All firebase-admin imports are dynamic: the package is only loaded the
+ * first time Firestore/Auth is actually needed. If it can't load in the
+ * serverless bundle, routes still render — the repo layer catches the
+ * failure and falls back to the JSON store.
  */
 
 function parseServiceAccount(): Record<string, unknown> | null {
@@ -44,8 +47,9 @@ export function firebaseAdminEnabled(): boolean {
 
 let _app: App | null = null;
 
-function adminApp(): App {
+async function adminApp(): Promise<App> {
   if (_app) return _app;
+  const { cert, getApp, getApps, initializeApp } = await import("firebase-admin/app");
   if (getApps().length) return (_app = getApp());
   const serviceAccount = _serviceAccount ?? parseServiceAccount();
   if (!serviceAccount)
@@ -53,10 +57,12 @@ function adminApp(): App {
   return (_app = initializeApp({ credential: cert(serviceAccount) }));
 }
 
-export function adminAuth() {
-  return getAuth(adminApp());
+export async function adminAuth() {
+  const { getAuth } = await import("firebase-admin/auth");
+  return getAuth(await adminApp());
 }
 
-export function adminDb() {
-  return getFirestore(adminApp());
+export async function adminDb() {
+  const { getFirestore } = await import("firebase-admin/firestore");
+  return getFirestore(await adminApp());
 }

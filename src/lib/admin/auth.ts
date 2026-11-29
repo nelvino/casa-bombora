@@ -55,10 +55,10 @@ export async function userFromIdToken(idToken: string): Promise<AdminUser | null
   try {
     const { adminAuth, adminDb, firebaseAdminEnabled } = await import("./firebaseAdmin");
     if (!firebaseAdminEnabled()) return null;
-    const decoded = await adminAuth().verifyIdToken(idToken);
+    const decoded = await (await adminAuth()).verifyIdToken(idToken);
     const email = decoded.email;
     if (!email) return null;
-    const snap = await adminDb().collection("admins").doc(email.toLowerCase()).get();
+    const snap = await (await adminDb()).collection("admins").doc(email.toLowerCase()).get();
     if (!snap.exists) return null;
     const role = (snap.data()?.role as AdminUser["role"]) ?? "viewer";
     return { email, name: decoded.name ?? email, role };
