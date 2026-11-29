@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { ExpenseItem, Project, RevenueAssumptions } from "@/lib/admin/types";
 import {
+  SCENARIO_FACTORS,
   annualExpenses,
   currencyOf,
   fmtCompact,
@@ -33,6 +34,10 @@ export function ReturnsTab({
   const yearly = yearlyProjections(project, scenario);
   const monthly = monthlyProjections(project, scenario);
   const r = project.revenue;
+  const sf = SCENARIO_FACTORS[scenario];
+  const effRate = r.nightlyRate * sf.adr;
+  const effOcc = Math.min(97, r.occupancyPct * sf.occ);
+  const scenarioName = scenario === "optimistic" ? "Optimistic" : "Pessimistic";
 
   function setR(patch: Partial<RevenueAssumptions>) {
     update({ revenue: { ...r, ...patch } });
@@ -85,7 +90,7 @@ export function ReturnsTab({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Revenue assumptions" className="lg:col-span-2">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Field label="Nightly rate (USD)">
+            <Field label={`Nightly rate (${cur})`}>
               <input
                 type="number"
                 min={0}
@@ -93,6 +98,12 @@ export function ReturnsTab({
                 value={r.nightlyRate || ""}
                 onChange={(e) => setR({ nightlyRate: +e.target.value || 0 })}
               />
+              {scenario !== "default" && (
+                <p className="mt-1 text-xs font-medium text-blue-green">
+                  → {fm(effRate)} in {scenarioName} ({sf.adr >= 1 ? "+" : ""}
+                  {Math.round((sf.adr - 1) * 100)}%)
+                </p>
+              )}
             </Field>
             <Field label="Occupancy %">
               <input
@@ -103,6 +114,12 @@ export function ReturnsTab({
                 value={r.occupancyPct}
                 onChange={(e) => setR({ occupancyPct: Math.min(100, Math.max(0, +e.target.value || 0)) })}
               />
+              {scenario !== "default" && (
+                <p className="mt-1 text-xs font-medium text-blue-green">
+                  → {effOcc.toFixed(1)}% in {scenarioName} ({sf.occ >= 1 ? "+" : ""}
+                  {Math.round((sf.occ - 1) * 100)}%)
+                </p>
+              )}
             </Field>
             <Field label="Annual growth %">
               <input

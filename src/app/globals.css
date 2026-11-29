@@ -98,19 +98,36 @@
   color: transparent;
 }
 
-/* ——— Services puzzle pieces ——— */
+/* ——— Services puzzle pieces ———
+   Structure: .pz-card is a transparent shell positioning the tabs;
+   .pz-surface inside carries the background AND the socket masks.
+   The mask must live on the inner element — masked elements clip their
+   own pseudo-elements, so masking the card itself would erase the tabs. */
 .pz-card {
-  --pzr: 14px;
-  --pzg: 4px;
+  --pzr: 17px; /* tab radius — must exceed the grid gap so tabs reach the sockets */
+  --pzg: 6px; /* clearance ring inside a socket around the tab */
   --pzn: calc(var(--pzr) + var(--pzg));
-  --pzgl: radial-gradient(circle var(--pzn) at 0% 50%, transparent 0 98%, #000 100%);
-  --pzgt: radial-gradient(circle var(--pzn) at 50% 0%, transparent 0 98%, #000 100%);
+  --pzbg: #fff;
+  /* sockets: circular bites cut into the left / top edges */
+  --pzgl: radial-gradient(circle var(--pzn) at 0% 50%, transparent 0 98.5%, #000 100%);
+  --pzgt: radial-gradient(circle var(--pzn) at 50% 0%, transparent 0 98.5%, #000 100%);
   --pzm: none;
+}
+.pz-card:hover { --pzbg: #f0f7f5; }
+.pz-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+  background: var(--pzbg);
+  transition: background-color 0.3s;
   -webkit-mask-image: var(--pzm);
   mask-image: var(--pzm);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
+/* tabs: circles protruding from the right / bottom edges, painted with
+   the same variable as the surface so they always match — including the
+   hover tint — and read as part of the piece, not stuck-on dots. */
 .pz-card::before,
 .pz-card::after {
   position: absolute;
@@ -118,7 +135,8 @@
   width: calc(var(--pzr) * 2);
   height: calc(var(--pzr) * 2);
   border-radius: 9999px;
-  background: #fff;
+  background: var(--pzbg);
+  transition: background-color 0.3s;
   pointer-events: none;
 }
 .pz-card::before {

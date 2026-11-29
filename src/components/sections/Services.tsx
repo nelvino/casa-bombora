@@ -118,7 +118,7 @@ export function Services() {
           initial="hidden"
           animate={servicesAnimation.controls}
           variants={staggerChildrenVariants}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
         >
           {services.map((service, index) => (
             <motion.div
@@ -137,43 +137,41 @@ export function Services() {
                 })
               }}
               custom={index}
-              whileHover={{ 
-                scale: 1.03, 
-                boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)",
-                transition: { duration: 0.3 } 
+              whileHover={{
+                scale: 1.05,
+                zIndex: 30,
+                boxShadow: "0 18px 35px -8px rgba(0, 0, 0, 0.18), 0 8px 14px -8px rgba(0, 0, 0, 0.1)",
+                transition: { duration: 0.3 }
               }}
-              className="bg-white p-8 rounded-lg shadow-sm border border-gray-100 transition-all relative pz-card group"
+              className="relative pz-card"
             >
-              <motion.div 
-                className="absolute inset-0 rounded-lg bg-blue-green/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                initial={{ opacity: 0 }}
-                whileHover={{ opacity: 1 }}
-              />
+              <div className="pz-surface shadow-sm" aria-hidden="true" />
+              <div className="relative p-8">
+                <motion.div
+                  className="mb-5 relative z-10"
+                  whileHover={{
+                    scale: 1.05,
+                    transition: { duration: 0.3 }
+                  }}
+                >
+                  <Image src={service.logo} alt={`${service.title} logo`} width={64} height={64} className="h-16 w-16 object-contain" />
+                </motion.div>
 
-              <motion.div 
-                className="mb-5 relative z-10"
-                whileHover={{ 
-                  scale: 1.05,
-                  transition: { duration: 0.3 } 
-                }}
-              >
-                <Image src={service.logo} alt={`${service.title} logo`} width={64} height={64} className="h-16 w-16 object-contain" />
-              </motion.div>
+                <h3 className="text-xl font-medium mb-3 relative z-10">{service.title}</h3>
+                <p className="text-gunmetal/70 mb-6 relative z-10">{service.description}</p>
 
-              <h3 className="text-xl font-medium mb-3 relative z-10">{service.title}</h3>
-              <p className="text-gunmetal/70 mb-6 relative z-10">{service.description}</p>
-              
-              <motion.div
-                whileHover={{ x: 5 }}
-                transition={{ duration: 0.3 }}
-                className="relative z-10"
-              >
-                <a href="#contact">
-                  <Button variant="ghost" className="text-blue-green p-0 h-auto hover:bg-transparent hover:underline">
-                    Learn more
-                  </Button>
-                </a>
-              </motion.div>
+                <motion.div
+                  whileHover={{ x: 5 }}
+                  transition={{ duration: 0.3 }}
+                  className="relative z-10"
+                >
+                  <a href="#contact">
+                    <Button variant="ghost" className="text-blue-green p-0 h-auto hover:bg-transparent hover:underline">
+                      Learn more
+                    </Button>
+                  </a>
+                </motion.div>
+              </div>
             </motion.div>
           ))}
         </motion.div>
