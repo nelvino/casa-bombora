@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { MonthlyProjection } from "@/lib/admin/calc";
-import { fmtCompact } from "@/lib/admin/calc";
+import { fmtCompact, fmtMoney } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
+import { HoverTip } from "./HoverTip";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 const morph = (props: Record<string, number>): CSSProperties =>
@@ -23,6 +24,7 @@ const morph = (props: Record<string, number>): CSSProperties =>
  */
 export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjection[]; height?: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
 
   useGSAP(
     () => {
@@ -154,6 +156,63 @@ export function ProjectionChart({ data, height = 260 }: { data: MonthlyProjectio
             </text>
           </g>
         ))}
+
+        {/* hover overlay — one invisible slot per column */}
+        {data.map((_, i) => (
+          <rect
+            key={i}
+            x={padL + slot * i}
+            y={padT}
+            width={slot}
+            height={ih}
+            fill="transparent"
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+          />
+        ))}
+
+        {/* hover guide + tooltip */}
+        {hover != null && data[hover] && (
+          <g pointerEvents="none">
+            <rect
+              x={padL + slot * hover}
+              y={padT}
+              width={slot}
+              height={ih}
+              fill="#1d2632"
+              opacity="0.05"
+              rx="4"
+            />
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={padT}
+              y2={padT + ih}
+              stroke="#445464"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.4"
+            />
+            <HoverTip
+              x={x(hover)}
+              anchorY={yMoney(data[hover].revenue)}
+              title={data[hover].month}
+              rows={[
+                { label: "Gross revenue", value: fmtMoney(data[hover].gross), color: "#8db8d9" },
+                { label: "Owner net", value: fmtMoney(data[hover].net), color: "#2f8f83" },
+                { label: "ADR", value: fmtMoney(data[hover].adr), color: "#445464" },
+                {
+                  label: "Occupancy",
+                  value: `${data[hover].occupancyPct.toFixed(0)}%`,
+                  color: "#b08a4f",
+                },
+                { label: "Nights", value: data[hover].nights.toFixed(0) },
+              ]}
+              minX={padL}
+              maxX={W - padR}
+            />
+          </g>
+        )}
       </svg>
       <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 px-1 text-xs text-gunmetal/70">
         <span className="flex items-center gap-1.5">

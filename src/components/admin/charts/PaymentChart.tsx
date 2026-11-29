@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { MonthSlice } from "@/lib/admin/calc";
-import { COST_CATEGORY_COLORS, fmtCompact } from "@/lib/admin/calc";
+import { COST_CATEGORY_COLORS, fmtCompact, fmtMoney } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
+import { HoverTip } from "./HoverTip";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 
@@ -33,6 +34,7 @@ export function PaymentChart({
   buildColor?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
 
   useGSAP(
     () => {
@@ -214,6 +216,81 @@ export function PaymentChart({
         <text x={W - padR} y={padT - 4} textAnchor="end" fontSize="11" fill="#2f8f83" fontWeight="600">
           Cumulative →
         </text>
+
+        {/* hover overlay — one invisible slot per month */}
+        {slices.map((_, i) => (
+          <rect
+            key={i}
+            x={padL + slot * i}
+            y={padT}
+            width={slot}
+            height={ih}
+            fill="transparent"
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+          />
+        ))}
+
+        {/* hover guide + tooltip */}
+        {hover != null && slices[hover] && (
+          <g pointerEvents="none">
+            <rect
+              x={padL + slot * hover}
+              y={padT}
+              width={slot}
+              height={ih}
+              fill="#1d2632"
+              opacity="0.05"
+              rx="4"
+            />
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={padT}
+              y2={padT + ih}
+              stroke="#445464"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.4"
+            />
+            <HoverTip
+              x={x(hover)}
+              anchorY={yBar(slices[hover].total)}
+              title={slices[hover].label}
+              rows={[
+                ...(slices[hover].land > 0
+                  ? [{ label: "Land", value: fmtMoney(slices[hover].land), color: landColor }]
+                  : []),
+                ...(slices[hover].construction > 0
+                  ? [
+                      {
+                        label: "Construction",
+                        value: fmtMoney(slices[hover].construction),
+                        color: buildColor,
+                      },
+                    ]
+                  : []),
+                ...(slices[hover].extrasTotal > 0
+                  ? [
+                      {
+                        label: "One-off costs",
+                        value: fmtMoney(slices[hover].extrasTotal),
+                        color: "#8a8578",
+                      },
+                    ]
+                  : []),
+                { label: "Due this month", value: fmtMoney(slices[hover].total), color: "#1d2632" },
+                {
+                  label: "Paid to date",
+                  value: fmtMoney(slices[hover].cumulative),
+                  color: "#2f8f83",
+                },
+              ]}
+              minX={padL}
+              maxX={W - padR}
+            />
+          </g>
+        )}
       </svg>
     </div>
   );
