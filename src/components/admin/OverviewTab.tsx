@@ -14,7 +14,7 @@ import {
   monthLabel,
 } from "@/lib/admin/calc";
 import { fxRate, type FxResult } from "@/lib/admin/fx";
-import { Card, Field, Modal, inputCls } from "./ui";
+import { Card, Field, Modal, MoneyInput, inputCls } from "./ui";
 
 export function OverviewTab({
   project,
@@ -142,22 +142,16 @@ export function OverviewTab({
       <div className="space-y-5">
         <Card title="Costs">
           <div className="space-y-4">
-            <Field label="Land cost (USD)">
-              <input
-                type="number"
-                min={0}
-                className={inputCls}
-                value={project.landCost || ""}
-                onChange={(e) => update({ landCost: +e.target.value || 0 })}
+            <Field label={`Land cost (${cur})`}>
+              <MoneyInput
+                value={project.landCost}
+                onChange={(n) => update({ landCost: n })}
               />
             </Field>
-            <Field label="Total build cost (USD)">
-              <input
-                type="number"
-                min={0}
-                className={inputCls}
-                value={project.buildCost || ""}
-                onChange={(e) => update({ buildCost: +e.target.value || 0 })}
+            <Field label={`Total build cost (${cur})`}>
+              <MoneyInput
+                value={project.buildCost}
+                onChange={(n) => update({ buildCost: n })}
               />
             </Field>
           </div>

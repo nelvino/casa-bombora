@@ -18,7 +18,7 @@ import {
   uid,
 } from "@/lib/admin/calc";
 import { PaymentChart } from "./charts/PaymentChart";
-import { Card, Field, inputCls } from "./ui";
+import { Card, Field, MoneyInput, inputCls } from "./ui";
 
 const CATEGORIES = Object.keys(COST_CATEGORY_LABELS) as CostCategory[];
 
@@ -161,13 +161,10 @@ export function PaymentsTab({
                     </select>
                   </div>
                 </Field>
-                <Field label="Amount (USD)">
-                  <input
-                    type="number"
-                    min={0}
-                    className={inputCls}
-                    value={c.amount || ""}
-                    onChange={(e) => setCost(i, { amount: Math.max(0, +e.target.value || 0) })}
+                <Field label={`Amount (${cur})`}>
+                  <MoneyInput
+                    value={c.amount}
+                    onChange={(n) => setCost(i, { amount: n })}
                   />
                 </Field>
                 <div className="flex items-end gap-2">

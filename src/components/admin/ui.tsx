@@ -30,6 +30,51 @@ export function Field({
   );
 }
 
+/**
+ * Money input — text input that formats with thousand separators while
+ * keeping a numeric value. The caret is restored after each reformat so
+ * typing mid-number doesn't jump the cursor to the end.
+ */
+export function MoneyInput({
+  value,
+  onChange,
+  className,
+  placeholder,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  className?: string;
+  placeholder?: string;
+}) {
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      className={className ?? inputCls}
+      value={value ? value.toLocaleString("en-US") : ""}
+      placeholder={placeholder}
+      onChange={(e) => {
+        const el = e.target;
+        const caret = el.selectionStart ?? el.value.length;
+        const digitsBefore = el.value.slice(0, caret).replace(/\D/g, "").length;
+        const digits = el.value.replace(/\D/g, "");
+        const num = digits === "" ? 0 : parseInt(digits, 10);
+        onChange(num);
+        requestAnimationFrame(() => {
+          const formatted = num ? num.toLocaleString("en-US") : "";
+          let pos = 0;
+          let seen = 0;
+          while (pos < formatted.length && seen < digitsBefore) {
+            if (/\d/.test(formatted[pos])) seen++;
+            pos++;
+          }
+          el.setSelectionRange(pos, pos);
+        });
+      }}
+    />
+  );
+}
+
 export function Card({
   title,
   action,

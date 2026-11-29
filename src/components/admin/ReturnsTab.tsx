@@ -18,7 +18,7 @@ import {
   type RevenueScenario,
 } from "@/lib/admin/calc";
 import { ProjectionChart } from "./charts/ProjectionChart";
-import { Card, Field, inputCls } from "./ui";
+import { Card, Field, MoneyInput, inputCls } from "./ui";
 
 export function ReturnsTab({
   project,
@@ -91,12 +91,9 @@ export function ReturnsTab({
         <Card title="Revenue assumptions" className="lg:col-span-2">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Field label={`Nightly rate (${cur})`}>
-              <input
-                type="number"
-                min={0}
-                className={inputCls}
-                value={r.nightlyRate || ""}
-                onChange={(e) => setR({ nightlyRate: +e.target.value || 0 })}
+              <MoneyInput
+                value={r.nightlyRate}
+                onChange={(n) => setR({ nightlyRate: n })}
               />
               {scenario !== "default" && (
                 <p className="mt-1 text-xs font-medium text-blue-green">
@@ -298,12 +295,9 @@ export function ReturnsTab({
                   placeholder="Expense name"
                   onChange={(ev) => setExpense(i, { name: ev.target.value })}
                 />
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={e.monthly || ""}
-                  onChange={(ev) => setExpense(i, { monthly: +ev.target.value || 0 })}
+                <MoneyInput
+                  value={e.monthly}
+                  onChange={(n) => setExpense(i, { monthly: n })}
                 />
                 <button
                   onClick={() => setR({ expenses: r.expenses.filter((_, j) => j !== i) })}
