@@ -124,6 +124,38 @@
   }
 }
 
+@keyframes overlay-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@layer utilities {
+  .overlay-enter {
+    animation: overlay-fade 0.22s ease-out;
+  }
+  .overlay-exit {
+    animation: overlay-fade 0.18s ease-in reverse;
+  }
+  .overlay-rise {
+    animation: overlay-rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 @keyframes blob {
   0%,
   100% {
@@ -153,7 +185,10 @@
   .animate-fade-up,
   .animate-blob,
   .animate-gradient,
-  .animate-kenburns {
+  .animate-kenburns,
+  .overlay-enter,
+  .overlay-exit,
+  .overlay-rise {
     animation: none;
     opacity: 1;
     transform: none;

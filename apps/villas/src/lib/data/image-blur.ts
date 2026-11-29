@@ -33,6 +33,16 @@ const BLURS: Record<string, string> = {
   'process-sketch': 'data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAABwAQCdASoQAAwAA4BaJZycAABlYAD+81nt4ZhcL5W3+1XLNiiWv+tOk/9rPvfndm5hmxoYxGQAAA==',
   'process-render': 'data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoQAAsAA4BaJZwAAxPAv5tKAAD+tTRQghJPbSNJZ4xcb3a/PHICr1cbLiFD3SbjoNMU++g2fWAueTqQDukCqdIQUAA=',
   'process-built': 'data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAABQAgCdASoQAAsAA4BaJQBOgMW+4KyEztr2K0AA/t+mniqTHuMFij9ZGgs+xd0YkrvkAWHrbH0n62fruHR5PcrnKfhKLHreMhXHG7W+XZJy244+b/ONhKGDBKDf1p9ZIAA=',
+  'dusk-hero': 'data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAwAgCdASoQAAsAA4BaJbACdADhmEl0mHQJQAD+qrneIBnRg4FRMjjujUyVYu45/4w2nchpgP3myyOwHEHn3RjedqNfoGiS1PYPQFxZJqosHD8Ym2wpRo0IlfrHjh1+jVAAAA==',
+  'dusk-aerial': 'data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAACQAgCdASoQAAsAA4BaJbACdH8AgsSxxQYo8GlJQAD+vJ01MvF+zuL8mCU1qDPembeLil3XTUiOAdla4YAORxggw+70TakszWscqYebg6ZXI+5okqVOLIEWkIWt1mGbqCygcruQQHeXXxwAAAA=',
+  'dusk-lanterns': 'data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAQAgCdASoQAAsAA4BaJbACdH8AFkOc1ugAAP1THR+XYfy8AIGwmhBM8lHPZ1zDxKSviEtfWXgRpNlKmKAIYy7asnZbVPS9rXPfb6Eb/dasNrTKTfAaLhu8hm+2t8F5T3sFGeFAAAA=',
+  'welcome-towel': 'data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoQAAsAA4BaJbACdAELgEE+AAD+52pjZD6rLzfmShvU6WEKL4lUABeYi4y7ghEMNGSnddEivpHeAuJ+yx27pRac+iAAAA==',
+  'dining-spread': 'data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAQAgCdASoQAAsAA4BaJZACdAD0YAhCc4IAAP5ahN0dDBuNpzRyYfxHC3I1MRNcsUuRSCBxy0cnGC/ECp0CLibtTzNJpQA5uhZNu6/Xk+XN2ksalLpGVoAA',
+  'dusk-facade': 'data:image/webp;base64,UklGRnYAAABXRUJQVlA4IGoAAAAwAgCdASoQAAsAA4BaJagCdH8AgrjGXl/hAADOL5Ht/ZqR4A3zFDCsn1rIp1F0ssvOE8ZFdgzz7LY6OwiIGoZAyaSKqGFQWPeAdOwisB2XKUoNKGeWxR3GY/mvGwz/JiQ6TUhOaqcZIqwA',
+  'dusk-pool': 'data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAAAwAgCdASoQAAsAA4BaJbACdAEVc71eQ70tMAD+4U5cHnSP1I7clwOy4eaSe30kzMePJVYBHMXVlaHOa+xfds5lsCpC3t34IoSvC24re4phmjI4e/WXq1ih1gtvjIvUkm5waAAA',
+  'entrance': 'data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAADwAQCdASoQAAsAA4BaJZgCdAYwTgVsXwAA+6U7rPzN8KBtUHz7WwnuDslkm/C/1Uo9MUJgId5Pi9fWaBbSzN34NmhOKxQTrdRSe/EEwllVdk6znVTS48mFE/hcs7znB2EYuAAA',
+  'breakfast': 'data:image/webp;base64,UklGRnYAAABXRUJQVlA4IGoAAACwAQCdASoQAAsAA4BaJZACdACQDBSAAP7y6l6qN1yk8iVsTiXGEGoX813cLibsctvnzTxE5ExEQuYuylXCP7kgqJmE81V5/+77IRlPpysOsRYnYf7Swm++sbce/A8O4Kj6+lZIf3JAAAAA',
+  'garden-buddha': 'data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADQAQCdASoQAAsAA4BaJYgCdADZIjYgoAD+28c1Q47Up6n3kpUvfCrUSfNj/zouY1iV/aOATFoqhO/VIrv+4pSmIYoj1TtCngdjNNSinQ7dokMPFkxpb8C4AAA=',
 }
 
 // Maps an image path like '/images/villa-teduh/hero.webp' to its blur data URL.

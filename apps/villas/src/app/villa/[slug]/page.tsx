@@ -60,18 +60,61 @@ export function generateMetadata({ params }: Props): Metadata {
 }
 
 const houseRules = [
-  { term: 'Check-in', detail: '3:00 PM' },
-  { term: 'Check-out', detail: '11:00 AM' },
+  { term: 'Check-in', detail: 'From 3:00 PM' },
+  { term: 'Check-out', detail: 'By 11:00 AM' },
+  { term: 'Minimum stay', detail: '2 nights' },
   { term: 'Quiet hours', detail: '10:00 PM – 7:00 AM' },
+  { term: 'Overnight guests', detail: 'Registered guests only' },
   { term: 'Smoking', detail: 'Not permitted inside' },
+  { term: 'Parties & events', detail: 'Not permitted' },
   { term: 'Pets', detail: 'Not allowed' },
-  { term: 'Cancellation', detail: 'Flexible, confirm terms when booking' },
+]
+
+const includedServices = [
+  'Daily housekeeping',
+  'Linen changes twice a week',
+  'Pool & garden service twice a week',
+  'Complimentary drinking water',
+  'Complimentary fast Wi-Fi',
+]
+
+const conciergeServices = [
+  {
+    title: 'Airport transfers & drivers',
+    detail:
+      'Private airport pickup and drop-off, a full-day chauffeur, or a scooter waiting at the villa.',
+  },
+  {
+    title: 'In-villa massage & spa',
+    detail:
+      'Therapists come to you: massages by the pool, flower baths, and premium products.',
+  },
+  {
+    title: 'Private chef & floating breakfast',
+    detail:
+      'Chef-cooked dinners in the villa, breakfast made on site, or our signature floating breakfast.',
+  },
+  {
+    title: 'Villa photoshoots',
+    detail:
+      'Professional photographers at the villa or a nearby location, from quick sessions to half-day shoots.',
+  },
+  {
+    title: 'Tours & day trips',
+    detail:
+      'Nusa Penida, Mount Batur sunrise by jeep, Ubud highlights, and the kecak fire dance.',
+  },
+  {
+    title: 'Boat charters & diving',
+    detail:
+      'Private speedboat charters to Nusa Penida and Lembongan, plus diving and snorkelling trips.',
+  },
 ]
 
 const faq = [
   {
     q: 'Is breakfast included?',
-    a: 'Breakfast is not included, but each villa has a full kitchen and our team can recommend local cafés and delivery options.',
+    a: 'Breakfast is not included in the rate, but we can arrange it after you book, including a floating breakfast in the pool. Let us know your preferences a day ahead.',
   },
   {
     q: 'How close is the beach?',
@@ -88,6 +131,10 @@ const faq = [
   {
     q: 'How do I get around?',
     a: 'Most guests rent a scooter or use drivers. We can arrange both on arrival. Beaches, gyms, and cafés are all within about 15 minutes.',
+  },
+  {
+    q: 'What else can you arrange?',
+    a: 'In-villa massages and spa treatments, a private chef, drivers and airport transfers, photoshoots, day trips and boat charters. Message us on WhatsApp and we will organise it.',
   },
 ]
 
@@ -170,23 +217,23 @@ export default function VillaPage({ params }: Props) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }}
         />
       ))}
-      <Container size="large" className="pt-28 pb-24 md:pt-32 lg:pb-16">
+      <Container size="large" className="pt-28 md:pt-32">
         <div className="mb-8">
           <BackLink href="/" label="Villas" />
         </div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr),380px]">
-          <div className="order-1 min-w-0 space-y-6 lg:order-1">
-            <header>
-              <p className="mb-1 font-serif text-lion">{villa.location}</p>
-              <SplitReveal as="h1" className="mb-2 text-3xl text-gunmetal md:text-4xl">{villa.name}</SplitReveal>
-              <p className="font-sans text-lg text-blue-green md:text-xl">{villa.tagline}</p>
-            </header>
+        <header className="mb-8">
+          <p className="mb-1 font-serif text-lion">{villa.location}</p>
+          <SplitReveal as="h1" className="mb-2 text-3xl text-gunmetal md:text-4xl">{villa.name}</SplitReveal>
+          <p className="font-sans text-lg text-blue-green md:text-xl">{villa.tagline}</p>
+        </header>
 
-            <Gallery images={[villa.image, ...villa.galleryImages]} alt={villa.name} />
-          </div>
+        <Gallery images={[villa.image, ...villa.galleryImages]} alt={villa.name} />
+      </Container>
 
-          <aside className="order-2 h-fit min-w-0 lg:sticky lg:top-32">
+      <Container size="large" className="pb-24 lg:pb-16">
+        <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr),380px]">
+          <aside className="order-1 h-fit min-w-0 lg:order-2 lg:sticky lg:top-32">
             <div className="rounded-2xl border border-gunmetal/10 bg-white p-5 shadow-lg sm:p-6">
               <p className="mb-1 font-serif text-lion">{villa.location}</p>
               <h2 className="mb-3 text-xl text-gunmetal sm:text-2xl">{villa.name}</h2>
@@ -229,7 +276,7 @@ export default function VillaPage({ params }: Props) {
             </div>
           </aside>
 
-          <div className="order-3 min-w-0 space-y-8 lg:col-span-1">
+          <div className="order-2 min-w-0 space-y-8 lg:order-1 lg:col-span-1">
             <Reveal>
               <section>
                 <h2 className="mb-4 font-serif text-2xl text-gunmetal">About this villa</h2>
@@ -247,6 +294,25 @@ export default function VillaPage({ params }: Props) {
                     </Badge>
                   ))}
                 </div>
+              </section>
+            </Reveal>
+
+            <Reveal>
+              <section>
+                <h2 className="mb-4 font-serif text-2xl text-gunmetal">
+                  Included with your stay
+                </h2>
+                <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                  {includedServices.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-center gap-3 border-b border-gunmetal/5 py-2 font-sans text-sm text-gunmetal/80"
+                    >
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-green" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
               </section>
             </Reveal>
 
@@ -274,6 +340,33 @@ export default function VillaPage({ params }: Props) {
                 <p className="mt-3 font-sans text-xs text-gunmetal/50">
                   Approximate drive times by scooter or car.
                 </p>
+              </section>
+            </Reveal>
+
+            <Reveal>
+              <section>
+                <h2 className="mb-2 font-serif text-2xl text-gunmetal">
+                  More than a stay
+                </h2>
+                <p className="mb-4 text-sm text-gunmetal/60">
+                  Our team can arrange any of these before you arrive or during
+                  your stay. Just ask on WhatsApp.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {conciergeServices.map((service) => (
+                    <div
+                      key={service.title}
+                      className="rounded-lg border border-gunmetal/10 p-4"
+                    >
+                      <h3 className="mb-1 font-serif text-base text-gunmetal">
+                        {service.title}
+                      </h3>
+                      <p className="mb-0 font-sans text-sm text-gunmetal/60">
+                        {service.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </section>
             </Reveal>
 

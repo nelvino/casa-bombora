@@ -111,7 +111,10 @@ export function Footer({ isAdmin }: FooterProps) {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-alabaster/10 pt-6 text-xs text-alabaster/50 md:flex-row">
-          <p className="mb-0">&copy; {year} Casa Bombora Villas</p>
+          <p className="mb-0">
+            &copy; {year} Casa Bombora Villas · Registered business NIB
+            2703260079265
+          </p>
           <p className="mb-0 italic">Powered by Casa Bombora</p>
         </div>
       </div>
