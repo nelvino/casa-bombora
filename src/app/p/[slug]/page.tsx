@@ -181,7 +181,7 @@ export default async function ProposalPage({ params }: { params: { slug: string 
 
         <Section
           title="What your villa can earn"
-          sub={`Based on ${fmtMoney(project.revenue.nightlyRate)}/night, ${project.revenue.occupancyPct}% occupancy, ${project.revenue.annualGrowthPct}% annual growth — minus ${project.revenue.managementFeePct}% management and ${project.revenue.taxPct}% tax.`}
+          sub={`Based on ${fmtMoney(project.revenue.nightlyRate)}/night, ${project.revenue.occupancyPct}% occupancy, ${project.revenue.annualGrowthPct}% annual growth — after ${project.revenue.otaFeePct}% OTA commission, ${project.revenue.managementFeePct}% management, ${project.revenue.pb1Pct}% PB1 tax and operating costs.`}
         >
           <ProjectionChart data={monthly} />
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

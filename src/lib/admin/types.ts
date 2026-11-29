@@ -48,6 +48,13 @@ export interface Phase {
   dueDate?: string;
 }
 
+export interface ExpenseItem {
+  id: string;
+  name: string;
+  /** monthly amount in project currency */
+  monthly: number;
+}
+
 export interface RevenueAssumptions {
   /** nightly rate in project currency */
   nightlyRate: number;
@@ -55,10 +62,14 @@ export interface RevenueAssumptions {
   occupancyPct: number;
   /** annual price growth, 0–100 */
   annualGrowthPct: number;
-  /** % of gross revenue taken by management */
+  /** % of gross revenue taken by OTA platforms (Airbnb/Booking) */
+  otaFeePct: number;
+  /** % of after-OTA revenue taken by the villa manager */
   managementFeePct: number;
-  /** % of gross revenue paid as tax */
-  taxPct: number;
+  /** PB1 hospitality tax — inclusive of gross (tax = gross × p/(100+p)) */
+  pb1Pct: number;
+  /** monthly operating expenses (electricity, staff, pool, etc.) */
+  expenses: ExpenseItem[];
   /** projection horizon in years */
   years: number;
 }

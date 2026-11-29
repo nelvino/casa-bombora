@@ -15,6 +15,7 @@ import {
   planTotalPct,
   paymentTimeline,
   phaseEndMonth,
+  revenueWaterfall,
   validateProject,
   hasBlockingErrors,
   yearlyProjections,
@@ -46,8 +47,10 @@ function project(overrides: Partial<Project> = {}): Project {
       nightlyRate: 400,
       occupancyPct: 80,
       annualGrowthPct: 10,
-      managementFeePct: 20,
-      taxPct: 10,
+      otaFeePct: 15,
+      managementFeePct: 15,
+      pb1Pct: 10,
+      expenses: [{ id: "e1", name: "Staffing", monthly: 1000 }],
       years: 5,
     },
     ...overrides,
@@ -121,14 +124,30 @@ describe("monthLabel", () => {
   });
 });
 
+// net for a year's gross under the test fixture: 15% OTA, 15% mgt on
+// after-OTA, PB1 = gross/11 (10% inclusive), $12k/yr expenses.
+const netOf = (gross: number) => gross * 0.85 * 0.85 - gross / 11 - 12_000;
+
+describe("revenueWaterfall", () => {
+  it("applies OTA → management → PB1 → expenses in the right order", () => {
+    const r = project().revenue;
+    const w = revenueWaterfall(110_000, r, 12_000);
+    expect(w.ota).toBeCloseTo(16_500); // 15% of gross
+    expect(w.afterOta).toBeCloseTo(93_500);
+    expect(w.management).toBeCloseTo(14_025); // 15% of after-OTA, not gross
+    expect(w.pb1).toBeCloseTo(10_000); // 10% inclusive ⇒ gross ÷ 11
+    expect(w.net).toBeCloseTo(93_500 - 14_025 - 10_000 - 12_000);
+  });
+});
+
 describe("yearlyProjections", () => {
   it("computes gross/net/ROI against the grand total", () => {
     const p = project();
     const [y1] = yearlyProjections(p);
-    // gross = 400 * 0.80 * 360 = 115200; net = 70% => 80640
+    // gross = 400 * 0.80 * 360 = 115200; net via waterfall
     expect(y1.gross).toBeCloseTo(115_200);
-    expect(y1.net).toBeCloseTo(80_640);
-    expect(y1.roiPct).toBeCloseTo((80_640 / 309_000) * 100);
+    expect(y1.net).toBeCloseTo(netOf(115_200));
+    expect(y1.roiPct).toBeCloseTo((netOf(115_200) / 309_000) * 100);
   });
 
   it("compounds annual growth", () => {
@@ -138,8 +157,10 @@ describe("yearlyProjections", () => {
 
   it("tracks cumulative recovery", () => {
     const ys = yearlyProjections(project());
-    expect(ys[2].cumulativeNet).toBeCloseTo(80_640 + 80_640 * 1.1 + 80_640 * 1.1 * 1.1);
-    expect(ys[0].recoveredPct).toBeCloseTo((80_640 / 309_000) * 100);
+    expect(ys[2].cumulativeNet).toBeCloseTo(
+      netOf(115_200) + netOf(115_200 * 1.1) + netOf(115_200 * 1.1 * 1.1),
+    );
+    expect(ys[0].recoveredPct).toBeCloseTo((netOf(115_200) / 309_000) * 100);
   });
 
   it("never divides by zero", () => {
@@ -158,11 +179,22 @@ describe("monthlyProjections", () => {
     expect(out[0].month).toBe("Jan");
   });
 
-  it("keeps occupancy capped and revenue consistent with ADR", () => {
+  it("keeps occupancy capped and gross consistent with nights × ADR", () => {
     const p = project({ revenue: { ...project().revenue, occupancyPct: 100 } });
     for (const m of monthlyProjections(p)) {
       expect(m.occupancyPct).toBeLessThanOrEqual(97);
-      expect(m.revenue).toBeCloseTo(m.adr * m.occupancyPct * 0.3);
+      expect(m.gross).toBeCloseTo(m.adr * m.nights);
+      expect(m.revenue).toBe(m.gross);
+    }
+  });
+
+  it("applies the waterfall to each month", () => {
+    for (const m of monthlyProjections(project())) {
+      expect(m.ota).toBeCloseTo(m.gross * 0.15);
+      expect(m.management).toBeCloseTo(m.afterOta * 0.15);
+      expect(m.pb1).toBeCloseTo(m.gross / 11);
+      expect(m.expenses).toBe(1000);
+      expect(m.net).toBeCloseTo(m.afterOta - m.management - m.pb1 - m.expenses);
     }
   });
 
@@ -257,6 +289,23 @@ describe("migrateProject", () => {
     expect(m.landPlan).toEqual(p.landPlan);
     expect(m.buildPlan).toEqual(p.buildPlan);
   });
+
+  it("backfills OTA/PB1/expenses and maps legacy taxPct onto pb1Pct", () => {
+    const p = project();
+    const legacy = {
+      ...p,
+      revenue: {
+        nightlyRate: 400, occupancyPct: 80, annualGrowthPct: 10,
+        managementFeePct: 20, taxPct: 12, years: 5,
+      },
+    } as unknown as Project;
+    const m = migrateProject(legacy);
+    expect(m.revenue.otaFeePct).toBe(15);
+    expect(m.revenue.pb1Pct).toBe(12); // legacy tax → PB1
+    expect(m.revenue.managementFeePct).toBe(20);
+    expect(m.revenue.expenses.length).toBeGreaterThan(0);
+    expect((m.revenue as unknown as { taxPct?: unknown }).taxPct).toBeUndefined();
+  });
 });
 
 describe("validateProject", () => {
@@ -347,7 +396,7 @@ describe("validateProject", () => {
     });
     expect(errors(p).some((e) => /Occupancy/.test(e.message))).toBe(true);
     const p2 = project({
-      revenue: { ...project().revenue, occupancyPct: 80, managementFeePct: 60, taxPct: 50 },
+      revenue: { ...project().revenue, occupancyPct: 80, otaFeePct: 60, managementFeePct: 50 },
     });
     expect(errors(p2).some((e) => /net revenue would be zero/.test(e.message))).toBe(true);
   });

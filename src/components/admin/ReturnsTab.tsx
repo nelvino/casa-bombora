@@ -1,11 +1,16 @@
 "use client";
 
-import type { Project, RevenueAssumptions } from "@/lib/admin/types";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import type { ExpenseItem, Project, RevenueAssumptions } from "@/lib/admin/types";
 import {
+  annualExpenses,
   fmtCompact,
   fmtMoney,
   grandTotal,
+  monthlyExpenses,
   monthlyProjections,
+  revenueWaterfall,
+  uid,
   yearlyProjections,
 } from "@/lib/admin/calc";
 import { ProjectionChart } from "./charts/ProjectionChart";
@@ -26,8 +31,16 @@ export function ReturnsTab({
     update({ revenue: { ...r, ...patch } });
   }
 
+  function setExpense(i: number, patch: Partial<ExpenseItem>) {
+    const clean: Partial<ExpenseItem> = { ...patch };
+    if (clean.monthly != null) clean.monthly = Math.max(0, clean.monthly);
+    setR({ expenses: r.expenses.map((e, j) => (j === i ? { ...e, ...clean } : e)) });
+  }
+
   const y1 = yearly[0];
   const payback = yearly.find((y) => y.recoveredPct >= 100);
+  const waterfall = y1 ? revenueWaterfall(y1.gross, r, annualExpenses(r)) : null;
+  const opexMonthly = monthlyExpenses(r);
 
   return (
     <div className="space-y-5">
@@ -64,24 +77,37 @@ export function ReturnsTab({
                 onChange={(e) => setR({ annualGrowthPct: Math.max(0, +e.target.value || 0) })}
               />
             </Field>
-            <Field label="Management fee %">
+            <Field label="OTA fee % — of gross">
               <input
                 type="number"
                 min={0}
                 max={100}
+                step={0.5}
+                className={inputCls}
+                value={r.otaFeePct}
+                onChange={(e) => setR({ otaFeePct: Math.max(0, +e.target.value || 0) })}
+              />
+            </Field>
+            <Field label="Management fee % — of after-OTA">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
                 className={inputCls}
                 value={r.managementFeePct}
                 onChange={(e) => setR({ managementFeePct: Math.max(0, +e.target.value || 0) })}
               />
             </Field>
-            <Field label="Tax %">
+            <Field label="PB1 tax % — inclusive">
               <input
                 type="number"
                 min={0}
                 max={100}
+                step={0.5}
                 className={inputCls}
-                value={r.taxPct}
-                onChange={(e) => setR({ taxPct: Math.max(0, +e.target.value || 0) })}
+                value={r.pb1Pct}
+                onChange={(e) => setR({ pb1Pct: Math.max(0, +e.target.value || 0) })}
               />
             </Field>
             <Field label="Projection years">
@@ -95,6 +121,9 @@ export function ReturnsTab({
               />
             </Field>
           </div>
+          <p className="mt-3 text-xs text-gunmetal/50">
+            PB1 is tax-inclusive: a {r.pb1Pct}% rate takes gross ÷ {((100 + r.pb1Pct) / r.pb1Pct || 0).toFixed(1)} of revenue.
+          </p>
         </Card>
 
         <Card title="At a glance">
@@ -102,6 +131,10 @@ export function ReturnsTab({
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Total investment</dt>
               <dd className="font-medium">{fmtMoney(grandTotal(project))}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-gunmetal/60">Year 1 gross</dt>
+              <dd className="font-medium">{y1 ? fmtMoney(y1.gross) : "—"}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 net revenue</dt>
@@ -123,8 +156,133 @@ export function ReturnsTab({
         </Card>
       </div>
 
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Card title="Revenue waterfall — Year 1">
+          <div className="space-y-1.5">
+            <WaterfallRow
+              icon="up"
+              label="Gross revenue"
+              value={waterfall?.gross ?? 0}
+              variant="header"
+            />
+            <WaterfallRow
+              label={`OTA platform fee (${r.otaFeePct}%)`}
+              value={-(waterfall?.ota ?? 0)}
+            />
+            <WaterfallRow
+              label={`Management fee (${r.managementFeePct}% of after-OTA)`}
+              value={-(waterfall?.management ?? 0)}
+            />
+            <WaterfallRow
+              label={`PB1 tax (${r.pb1Pct}% inclusive)`}
+              value={-(waterfall?.pb1 ?? 0)}
+            />
+            <WaterfallRow
+              label="Operating expenses"
+              value={-(waterfall?.expenses ?? 0)}
+            />
+            <WaterfallRow
+              icon="down"
+              label="Owner net income"
+              value={waterfall?.net ?? 0}
+              variant="footer"
+            />
+          </div>
+          <p className="mt-3 text-xs text-gunmetal/50">
+            PB1 is calculated as tax included in gross revenue (gross × {r.pb1Pct} ÷{" "}
+            {100 + r.pb1Pct}).
+          </p>
+        </Card>
+
+        <Card title="Monthly operating costs">
+          <div className="mb-3 grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-gunmetal/5 px-4 py-3 text-center">
+              <div className="text-xs uppercase tracking-wide text-gunmetal/50">Monthly</div>
+              <div className="font-serif text-xl text-gunmetal">{fmtMoney(opexMonthly)}</div>
+            </div>
+            <div className="rounded-lg bg-gunmetal/5 px-4 py-3 text-center">
+              <div className="text-xs uppercase tracking-wide text-gunmetal/50">Annual</div>
+              <div className="font-serif text-xl text-gunmetal">{fmtMoney(annualExpenses(r))}</div>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {r.expenses.map((e, i) => (
+              <div key={e.id} className="grid grid-cols-[1fr_110px_auto] items-center gap-2">
+                <input
+                  className={inputCls}
+                  value={e.name}
+                  placeholder="Expense name"
+                  onChange={(ev) => setExpense(i, { name: ev.target.value })}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  className={inputCls}
+                  value={e.monthly || ""}
+                  onChange={(ev) => setExpense(i, { monthly: +ev.target.value || 0 })}
+                />
+                <button
+                  onClick={() => setR({ expenses: r.expenses.filter((_, j) => j !== i) })}
+                  className="rounded-lg p-2 text-gunmetal/40 hover:bg-red-50 hover:text-red-600"
+                  aria-label="Remove expense"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            <button
+              onClick={() =>
+                setR({ expenses: [...r.expenses, { id: uid(), name: "", monthly: 0 }] })
+              }
+              className="flex items-center gap-1.5 rounded-lg border border-dashed border-gunmetal/20 px-3 py-2 text-xs font-medium text-gunmetal/60 hover:border-blue-green hover:text-blue-green"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add expense
+            </button>
+          </div>
+        </Card>
+      </div>
+
       <Card title="First-year monthly performance (seasonal)">
         <ProjectionChart data={monthly} />
+      </Card>
+
+      <Card title="Month-by-month breakdown — Year 1">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-gunmetal/10 text-xs uppercase tracking-wide text-gunmetal/50">
+                <th className="py-2 pr-3 font-medium">Month</th>
+                <th className="py-2 pr-3 font-medium">Occ</th>
+                <th className="py-2 pr-3 font-medium">Nights</th>
+                <th className="py-2 pr-3 font-medium">ADR</th>
+                <th className="py-2 pr-3 font-medium">Gross</th>
+                <th className="py-2 pr-3 font-medium">PB1</th>
+                <th className="py-2 pr-3 font-medium">OTA</th>
+                <th className="py-2 pr-3 font-medium">After OTA</th>
+                <th className="py-2 pr-3 font-medium">Mgt fee</th>
+                <th className="py-2 pr-3 font-medium">Expenses</th>
+                <th className="py-2 font-medium">Net</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthly.map((m) => (
+                <tr key={m.month} className="border-b border-gunmetal/5 last:border-0">
+                  <td className="py-2 pr-3 font-medium text-gunmetal">{m.month}</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{m.occupancyPct.toFixed(0)}%</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{m.nights.toFixed(0)}</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{fmtCompact(m.adr)}</td>
+                  <td className="py-2 pr-3 text-gunmetal/70">{fmtCompact(m.gross)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.pb1)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.ota)}</td>
+                  <td className="py-2 pr-3 text-blue-green">{fmtCompact(m.afterOta)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.management)}</td>
+                  <td className="py-2 pr-3 text-red-500/80">{fmtCompact(m.expenses)}</td>
+                  <td className="py-2 font-medium text-gunmetal">{fmtCompact(m.net)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       <Card title="Year-by-year projection">
@@ -134,6 +292,7 @@ export function ReturnsTab({
               <tr className="border-b border-gunmetal/10 text-xs uppercase tracking-wide text-gunmetal/50">
                 <th className="py-2 pr-4 font-medium">Year</th>
                 <th className="py-2 pr-4 font-medium">Gross</th>
+                <th className="py-2 pr-4 font-medium">Costs</th>
                 <th className="py-2 pr-4 font-medium">Net</th>
                 <th className="py-2 pr-4 font-medium">ROI</th>
                 <th className="py-2 pr-4 font-medium">Cumulative net</th>
@@ -145,6 +304,9 @@ export function ReturnsTab({
                 <tr key={y.year} className="border-b border-gunmetal/5 last:border-0">
                   <td className="py-2 pr-4 font-medium text-gunmetal">{y.year}</td>
                   <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.gross)}</td>
+                  <td className="py-2 pr-4 text-red-500/80">
+                    {fmtCompact(y.ota + y.management + y.pb1 + y.expenses)}
+                  </td>
                   <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.net)}</td>
                   <td className="py-2 pr-4 font-medium text-blue-green">{y.roiPct.toFixed(1)}%</td>
                   <td className="py-2 pr-4 text-gunmetal/70">{fmtCompact(y.cumulativeNet)}</td>
@@ -165,6 +327,38 @@ export function ReturnsTab({
           </table>
         </div>
       </Card>
+    </div>
+  );
+}
+
+function WaterfallRow({
+  icon,
+  label,
+  value,
+  variant,
+}: {
+  icon?: "up" | "down";
+  label: string;
+  value: number;
+  variant?: "header" | "footer";
+}) {
+  const base =
+    variant === "header"
+      ? "bg-gunmetal/5 font-medium"
+      : variant === "footer"
+        ? "bg-blue-green/10 font-medium"
+        : "";
+  return (
+    <div className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${base}`}>
+      <span className="flex items-center gap-2 text-gunmetal/80">
+        {icon === "up" && <ArrowUp className="h-3.5 w-3.5 text-blue-green" />}
+        {icon === "down" && <ArrowDown className="h-3.5 w-3.5 text-blue-green" />}
+        {!icon && <span className="w-3.5 text-center text-red-400">–</span>}
+        {label}
+      </span>
+      <span className={variant ? "text-gunmetal" : "text-red-500/90"}>
+        {value < 0 ? `– ${fmtMoney(-value)}` : fmtMoney(value)}
+      </span>
     </div>
   );
 }

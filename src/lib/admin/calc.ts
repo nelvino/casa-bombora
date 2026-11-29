@@ -1,4 +1,4 @@
-import type { ExtraCost, Phase, Project } from "./types";
+import type { ExpenseItem, ExtraCost, Phase, Project, RevenueAssumptions } from "./types";
 
 export const COST_CATEGORY_LABELS: Record<string, string> = {
   land: "Land",
@@ -253,11 +253,26 @@ export function validateProject(p: Project): Issue[] {
   if (!(r.nightlyRate >= 0)) err("returns", "Nightly rate can't be negative");
   if (!(r.occupancyPct >= 0) || r.occupancyPct > 100) err("returns", "Occupancy must be between 0 and 100%");
   else if (r.occupancyPct > 95) warn("returns", `Occupancy of ${r.occupancyPct}% is unrealistically high for Bali`);
-  if (r.managementFeePct < 0 || r.taxPct < 0) err("returns", "Fee and tax percentages can't be negative");
-  if (r.managementFeePct + r.taxPct >= 100)
-    err("returns", "Management fee + tax is 100% or more — net revenue would be zero");
+  for (const [label, v] of [
+    ["OTA fee", r.otaFeePct],
+    ["Management fee", r.managementFeePct],
+    ["PB1 tax", r.pb1Pct],
+  ] as const) {
+    if (!(v >= 0)) err("returns", `${label} can't be negative`);
+    else if (v >= 100) err("returns", `${label} of ${v}% leaves nothing for the owner`);
+  }
+  const deductions = (r.otaFeePct ?? 0) / 100 + (r.managementFeePct ?? 0) / 100;
+  if (deductions >= 1)
+    err("returns", "OTA + management fees total 100% — net revenue would be zero");
+  (r.expenses ?? []).forEach((e, i) => {
+    if (!e.name.trim()) warn("returns", `Operating expense #${i + 1} has no name`);
+    if (!(e.monthly >= 0)) err("returns", `Expense "${e.name.trim() || `#${i + 1}`}" can't be negative`);
+  });
   if (!(r.years >= 1)) err("returns", "Projection needs at least 1 year");
   if (r.annualGrowthPct <= -50) warn("returns", `Annual growth of ${r.annualGrowthPct}% seems extreme`);
+  const y1gross = (r.nightlyRate * (r.occupancyPct / 100)) * 360;
+  if (annualExpenses(r) > y1gross * 0.8 && y1gross > 0)
+    warn("returns", "Operating expenses are over 80% of projected gross revenue — check the numbers");
 
   return issues;
 }
@@ -275,17 +290,60 @@ export const BALI_SEASONALITY = [
   0.95, 0.88, 0.92, 0.98, 1.02, 1.08, 1.18, 1.2, 1.12, 1.08, 0.95, 1.05,
 ];
 
-export interface MonthlyProjection {
-  month: string;
-  revenue: number;
-  adr: number;
-  occupancyPct: number;
+/** Monthly operating expense total for a set of assumptions. */
+export function monthlyExpenses(r: RevenueAssumptions): number {
+  return (r.expenses ?? []).reduce((s, e) => s + (e.monthly || 0), 0);
 }
 
-export interface YearProjection {
-  year: number;
+export function annualExpenses(r: RevenueAssumptions): number {
+  return monthlyExpenses(r) * 12;
+}
+
+/**
+ * The owner-revenue waterfall, applied to any period's gross revenue.
+ * Order mirrors the industry model: OTA commission off the top, management
+ * fee on what remains after OTA, PB1 as a tax-inclusive slice of gross,
+ * then fixed operating expenses.
+ */
+export interface RevenueWaterfall {
   gross: number;
+  ota: number;
+  afterOta: number;
+  management: number;
+  /** tax-inclusive: gross × p/(100+p) — 10% ⇒ gross ÷ 11 */
+  pb1: number;
+  expenses: number;
   net: number;
+}
+
+export function revenueWaterfall(
+  gross: number,
+  r: RevenueAssumptions,
+  expenses: number,
+): RevenueWaterfall {
+  const ota = (gross * (r.otaFeePct ?? 0)) / 100;
+  const afterOta = gross - ota;
+  const management = (afterOta * (r.managementFeePct ?? 0)) / 100;
+  const pb1Rate = r.pb1Pct ?? 0;
+  const pb1 = (gross * pb1Rate) / (100 + pb1Rate);
+  const net = afterOta - management - pb1 - expenses;
+  return { gross, ota, afterOta, management, pb1, expenses, net };
+}
+
+export interface MonthlyProjection extends RevenueWaterfall {
+  month: string;
+  /** booked nights (occupancy × days in month) */
+  nights: number;
+  adr: number;
+  occupancyPct: number;
+  /** kept for chart compatibility — equals gross */
+  revenue: number;
+}
+
+export interface YearProjection extends RevenueWaterfall {
+  year: number;
+  /** kept for compatibility — equals gross */
+  revenue: number;
   roiPct: number;
   cumulativeNet: number;
   /** cumulative net vs grand total — payback tracking */
@@ -296,6 +354,7 @@ export function monthlyProjections(p: Project): MonthlyProjection[] {
   const r = p.revenue;
   const start = parseLocalDate(p.startDate);
   start.setMonth(start.getMonth() + p.buildMonths);
+  const opex = monthlyExpenses(r);
   const out: MonthlyProjection[] = [];
   for (let i = 0; i < 12; i++) {
     const d = new Date(start);
@@ -303,11 +362,16 @@ export function monthlyProjections(p: Project): MonthlyProjection[] {
     const s = BALI_SEASONALITY[d.getMonth()];
     const occupancyPct = Math.min(97, r.occupancyPct * s);
     const adr = r.nightlyRate * (0.9 + s * 0.1);
+    const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const nights = (days * occupancyPct) / 100;
+    const w = revenueWaterfall(adr * nights, r, opex);
     out.push({
       month: MONTHS[d.getMonth()],
-      revenue: adr * occupancyPct * 0.3, // 30 nights
+      nights,
       adr,
       occupancyPct,
+      ...w,
+      revenue: w.gross,
     });
   }
   return out;
@@ -321,13 +385,13 @@ export function yearlyProjections(p: Project): YearProjection[] {
   for (let y = 1; y <= r.years; y++) {
     const adr = r.nightlyRate * Math.pow(1 + r.annualGrowthPct / 100, y - 1);
     const gross = adr * (r.occupancyPct / 100) * 360;
-    const net = gross * (1 - r.managementFeePct / 100 - r.taxPct / 100);
-    cum += net;
+    const w = revenueWaterfall(gross, r, annualExpenses(r));
+    cum += w.net;
     out.push({
       year: y,
-      gross,
-      net,
-      roiPct: total > 0 ? (net / total) * 100 : 0,
+      ...w,
+      revenue: gross,
+      roiPct: total > 0 ? (w.net / total) * 100 : 0,
       cumulativeNet: cum,
       recoveredPct: total > 0 ? (cum / total) * 100 : 0,
     });
@@ -387,13 +451,49 @@ export function defaultBuildPlan(buildMonths: number): { month: number; percent:
 }
 
 /**
+ * Typical monthly operating costs for a 2BR Bali villa (USD, ≈ IDR 16k:1).
+ * Electricity · Internet · Trash+Banjar · Ads/Software · Insurance ·
+ * Bookkeeping · Laundry · Staffing · Pool & Garden · Maintenance · Supplies.
+ */
+export function defaultExpenses(): ExpenseItem[] {
+  const mk = (name: string, monthly: number): ExpenseItem => ({ id: uid(), name, monthly });
+  return [
+    mk("Electricity", 150),
+    mk("Internet", 20),
+    mk("Trash + Banjar", 20),
+    mk("Ads / Software", 20),
+    mk("Insurance", 25),
+    mk("Tax filing & bookkeeping", 35),
+    mk("Laundry", 55),
+    mk("Staffing", 375),
+    mk("Pool & garden", 50),
+    mk("Small maintenance", 30),
+    mk("Supplies", 25),
+  ];
+}
+
+/**
  * Migrates a stored project to the split land/build plan shape.
  * The legacy `paymentPlan` (% of contract) is copied onto both streams —
  * since each % applies to its own base, the monthly dollar amounts and
  * grand total are preserved exactly. Users can then re-time the land
  * tranches independently.
  */
+/** Backfills the expanded revenue shape: OTA fee, PB1 (from legacy taxPct), expenses. */
+function migrateRevenue(raw: Project): RevenueAssumptions {
+  const r = (raw.revenue ?? {}) as RevenueAssumptions & { taxPct?: number };
+  const { taxPct, ...rest } = r;
+  return {
+    ...rest,
+    otaFeePct: r.otaFeePct ?? 15,
+    managementFeePct: r.managementFeePct ?? 15,
+    pb1Pct: r.pb1Pct ?? taxPct ?? 10,
+    expenses: Array.isArray(r.expenses) ? r.expenses : defaultExpenses(),
+  };
+}
+
 export function migrateProject(raw: Project): Project {
+  const revenue = migrateRevenue(raw);
   const legacy = (raw as unknown as { paymentPlan?: { month: number; percent: number }[] })
     .paymentPlan;
   if (Array.isArray(raw.landPlan) && Array.isArray(raw.buildPlan)) {
@@ -402,11 +502,12 @@ export function migrateProject(raw: Project): Project {
       month: Math.round(s.month),
       percent: Math.round(s.percent * 100) / 100,
     });
-    return { ...raw, landPlan: raw.landPlan.map(clean), buildPlan: raw.buildPlan.map(clean) };
+    return { ...raw, revenue, landPlan: raw.landPlan.map(clean), buildPlan: raw.buildPlan.map(clean) };
   }
   const plan = (legacy ?? []).map((s) => ({ month: s.month, percent: s.percent }));
   const out = {
     ...raw,
+    revenue,
     landPlan: raw.landCost > 0 ? plan.map((s) => ({ ...s })) : [],
     buildPlan: raw.buildCost > 0 ? plan : [],
   } as Project & { paymentPlan?: unknown };
@@ -438,8 +539,10 @@ export function newProject(seed?: Partial<Project>): Project {
       nightlyRate: 350,
       occupancyPct: 75,
       annualGrowthPct: 6,
-      managementFeePct: 20,
-      taxPct: 10,
+      otaFeePct: 15,
+      managementFeePct: 15,
+      pb1Pct: 10,
+      expenses: defaultExpenses(),
       years: 10,
     },
     createdAt: now,
