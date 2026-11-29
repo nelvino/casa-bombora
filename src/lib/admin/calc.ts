@@ -285,6 +285,24 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+/** Revenue scenario lens — mirrors the industry ±20% optimistic/pessimistic band. */
+export type RevenueScenario = "pessimistic" | "default" | "optimistic";
+
+export const SCENARIO_FACTORS: Record<RevenueScenario, { adr: number; occ: number }> = {
+  pessimistic: { adr: 0.8, occ: 0.8 },
+  default: { adr: 1, occ: 1 },
+  optimistic: { adr: 1.2, occ: 1.1 },
+};
+
+function scenarioRevenue(r: RevenueAssumptions, s: RevenueScenario): RevenueAssumptions {
+  const f = SCENARIO_FACTORS[s];
+  return {
+    ...r,
+    nightlyRate: r.nightlyRate * f.adr,
+    occupancyPct: Math.min(97, r.occupancyPct * f.occ),
+  };
+}
+
 /** Bali seasonality index (1 = average month) — peaks Jul–Oct & Christmas */
 export const BALI_SEASONALITY = [
   0.95, 0.88, 0.92, 0.98, 1.02, 1.08, 1.18, 1.2, 1.12, 1.08, 0.95, 1.05,
@@ -350,11 +368,15 @@ export interface YearProjection extends RevenueWaterfall {
   recoveredPct: number;
 }
 
-export function monthlyProjections(p: Project): MonthlyProjection[] {
-  const r = p.revenue;
+export function monthlyProjections(
+  p: Project,
+  scenario: RevenueScenario = "default",
+): MonthlyProjection[] {
+  const r = scenarioRevenue(p.revenue, scenario);
+  const units = Math.max(1, p.villaCount || 1);
   const start = parseLocalDate(p.startDate);
   start.setMonth(start.getMonth() + p.buildMonths);
-  const opex = monthlyExpenses(r);
+  const opex = monthlyExpenses(r) * units;
   const out: MonthlyProjection[] = [];
   for (let i = 0; i < 12; i++) {
     const d = new Date(start);
@@ -364,7 +386,7 @@ export function monthlyProjections(p: Project): MonthlyProjection[] {
     const adr = r.nightlyRate * (0.9 + s * 0.1);
     const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
     const nights = (days * occupancyPct) / 100;
-    const w = revenueWaterfall(adr * nights, r, opex);
+    const w = revenueWaterfall(adr * nights * units, r, opex);
     out.push({
       month: MONTHS[d.getMonth()],
       nights,
@@ -377,15 +399,19 @@ export function monthlyProjections(p: Project): MonthlyProjection[] {
   return out;
 }
 
-export function yearlyProjections(p: Project): YearProjection[] {
-  const r = p.revenue;
+export function yearlyProjections(
+  p: Project,
+  scenario: RevenueScenario = "default",
+): YearProjection[] {
+  const r = scenarioRevenue(p.revenue, scenario);
+  const units = Math.max(1, p.villaCount || 1);
   const total = grandTotal(p);
   const out: YearProjection[] = [];
   let cum = 0;
   for (let y = 1; y <= r.years; y++) {
     const adr = r.nightlyRate * Math.pow(1 + r.annualGrowthPct / 100, y - 1);
-    const gross = adr * (r.occupancyPct / 100) * 360;
-    const w = revenueWaterfall(gross, r, annualExpenses(r));
+    const gross = adr * (r.occupancyPct / 100) * 360 * units;
+    const w = revenueWaterfall(gross, r, annualExpenses(r) * units);
     cum += w.net;
     out.push({
       year: y,

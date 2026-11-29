@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { ExpenseItem, Project, RevenueAssumptions } from "@/lib/admin/types";
 import {
@@ -12,6 +13,7 @@ import {
   revenueWaterfall,
   uid,
   yearlyProjections,
+  type RevenueScenario,
 } from "@/lib/admin/calc";
 import { ProjectionChart } from "./charts/ProjectionChart";
 import { Card, Field, inputCls } from "./ui";
@@ -23,8 +25,9 @@ export function ReturnsTab({
   project: Project;
   update: (patch: Partial<Project>) => void;
 }) {
-  const yearly = yearlyProjections(project);
-  const monthly = monthlyProjections(project);
+  const [scenario, setScenario] = useState<RevenueScenario>("default");
+  const yearly = yearlyProjections(project, scenario);
+  const monthly = monthlyProjections(project, scenario);
   const r = project.revenue;
 
   function setR(patch: Partial<RevenueAssumptions>) {
@@ -42,8 +45,38 @@ export function ReturnsTab({
   const waterfall = y1 ? revenueWaterfall(y1.gross, r, annualExpenses(r)) : null;
   const opexMonthly = monthlyExpenses(r);
 
+  const scenarios: { key: RevenueScenario; label: string; hint: string }[] = [
+    { key: "pessimistic", label: "Pessimistic", hint: "−20%" },
+    { key: "default", label: "Default", hint: "" },
+    { key: "optimistic", label: "Optimistic", hint: "+20%" },
+  ];
+
   return (
     <div className="space-y-5">
+      <div className="flex items-center justify-end gap-2">
+        <span className="text-xs uppercase tracking-wide text-gunmetal/50">Scenario</span>
+        <div className="flex rounded-lg border border-gunmetal/15 bg-white p-0.5">
+          {scenarios.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => setScenario(s.key)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                scenario === s.key
+                  ? s.key === "pessimistic"
+                    ? "bg-red-100 text-red-700"
+                    : s.key === "optimistic"
+                      ? "bg-blue-green/15 text-blue-green"
+                      : "bg-gunmetal/10 text-gunmetal"
+                  : "text-gunmetal/50 hover:text-gunmetal"
+              }`}
+            >
+              {s.label}
+              {s.hint && <span className="ml-1 opacity-70">{s.hint}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Revenue assumptions" className="lg:col-span-2">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -137,11 +170,19 @@ export function ReturnsTab({
               <dd className="font-medium">{y1 ? fmtMoney(y1.gross) : "—"}</dd>
             </div>
             <div className="flex justify-between">
+              <dt className="text-gunmetal/60">Year 1 gross yield</dt>
+              <dd className="font-medium">
+                {y1 && grandTotal(project) > 0
+                  ? `${((y1.gross / grandTotal(project)) * 100).toFixed(1)}%`
+                  : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between">
               <dt className="text-gunmetal/60">Year 1 net revenue</dt>
               <dd className="font-medium">{y1 ? fmtMoney(y1.net) : "—"}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gunmetal/60">Year 1 ROI</dt>
+              <dt className="text-gunmetal/60">Year 1 net ROI</dt>
               <dd className="font-serif text-xl text-blue-green">
                 {y1 ? `${y1.roiPct.toFixed(1)}%` : "—"}
               </dd>
@@ -155,6 +196,10 @@ export function ReturnsTab({
           </dl>
         </Card>
       </div>
+
+      <Card title="First-year monthly performance (seasonal)">
+        <ProjectionChart data={monthly} />
+      </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="Revenue waterfall — Year 1">
@@ -241,10 +286,6 @@ export function ReturnsTab({
           </div>
         </Card>
       </div>
-
-      <Card title="First-year monthly performance (seasonal)">
-        <ProjectionChart data={monthly} />
-      </Card>
 
       <Card title="Month-by-month breakdown — Year 1">
         <div className="overflow-x-auto">

@@ -168,6 +168,15 @@ describe("yearlyProjections", () => {
     expect(yearlyProjections(p)[0].roiPct).toBe(0);
     expect(yearlyProjections(p)[0].recoveredPct).toBe(0);
   });
+
+  it("scales gross with the scenario lens", () => {
+    const p = project();
+    const base = yearlyProjections(p, "default")[0].gross;
+    // optimistic: ADR ×1.2, occupancy ×1.1 → gross ×1.32
+    expect(yearlyProjections(p, "optimistic")[0].gross).toBeCloseTo(base * 1.32);
+    // pessimistic: −20% on both → ×0.64
+    expect(yearlyProjections(p, "pessimistic")[0].gross).toBeCloseTo(base * 0.64);
+  });
 });
 
 describe("monthlyProjections", () => {
