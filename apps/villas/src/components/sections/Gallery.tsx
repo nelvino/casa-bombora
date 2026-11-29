@@ -365,12 +365,21 @@ export function Gallery({ images, alt }: GalleryProps) {
         >
           <div className="sticky top-0 z-10 border-b border-gunmetal/10 bg-alabaster/95 backdrop-blur-sm">
             <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 md:gap-4">
-              <p className="shrink-0 font-serif text-lg leading-none text-gunmetal">All photos</p>
+              <p className="shrink-0 translate-y-[7px] self-center font-serif text-lg leading-none text-gunmetal">
+                All photos
+              </p>
               <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
                 {categories.map((c) => (
                   <button
                     key={c}
-                    onClick={() => setCategory(c)}
+                    onClick={(e) => {
+                      setCategory(c)
+                      e.currentTarget.scrollIntoView({
+                        inline: 'center',
+                        block: 'nearest',
+                        behavior: 'smooth',
+                      })
+                    }}
                     className={`shrink-0 rounded-full border px-3.5 py-1 font-sans text-xs transition-colors md:px-4 md:py-1.5 md:text-sm ${
                       category === c
                         ? 'border-gunmetal bg-gunmetal text-alabaster'
