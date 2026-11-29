@@ -613,7 +613,9 @@ export function defaultExpenses(): ExpenseItem[] {
   return [
     mk("Electricity", 150),
     mk("Internet", 20),
-    mk("Trash + Banjar", 20),
+    mk("Garbage collection", 13),
+    mk("Banjar fee", 13),
+    mk("Water", 60),
     mk("Ads / Software", 20),
     mk("Insurance", 25),
     mk("Tax filing & bookkeeping", 35),
