@@ -43,9 +43,10 @@ function users(): (AdminUser & { password: string })[] {
       return [];
     }
   }
-  // No explicit user list: hardcoded account only outside production, or
-  // when Firebase isn't configured (pure local/JSON mode).
-  if (process.env.NODE_ENV === "production" && firebaseAdminEnabled()) return [];
+  // No explicit user list: the hardcoded account exists for local dev only.
+  // It must NEVER unlock a production deploy — a repo-committed credential
+  // would otherwise open the panel whenever Firebase is misconfigured.
+  if (process.env.NODE_ENV !== "development") return [];
   return HARDCODED_USERS;
 }
 

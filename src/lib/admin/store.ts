@@ -21,6 +21,15 @@ export interface ProjectsRepo {
 
 const DATA_FILE = path.join(process.cwd(), "src", "data", "projects.json");
 const COLLECTION = "projects";
+const SLUGS = "slugs";
+
+/** Thrown when a create/update tries to use a slug another project holds. */
+export class SlugConflictError extends Error {
+  constructor(public slug: string) {
+    super(`slug "${slug}" is already in use`);
+    this.name = "SlugConflictError";
+  }
+}
 
 // ——— Local JSON file backend ———
 
@@ -74,13 +83,22 @@ class JsonFileStore implements ProjectsRepo {
   }
 
   create(project: Project) {
-    return mutate((all) => ({ next: [...all, project], result: project }));
+    return mutate((all) => {
+      if (all.some((p) => p.slug === project.slug)) throw new SlugConflictError(project.slug);
+      return { next: [...all, project], result: project };
+    });
   }
 
   update(id: string, patch: Partial<Project>) {
     return mutate((all) => {
       const i = all.findIndex((p) => p.id === id);
       if (i === -1) return { next: all, result: null };
+      if (
+        patch.slug &&
+        patch.slug !== all[i].slug &&
+        all.some((p) => p.id !== id && p.slug === patch.slug)
+      )
+        throw new SlugConflictError(patch.slug);
       const updated = {
         ...all[i],
         ...patch,
@@ -150,26 +168,70 @@ class FirestoreStore implements ProjectsRepo {
     return snap.empty ? null : migrateProject(snap.docs[0].data() as Project);
   }
 
+  /**
+   * Slug uniqueness is enforced with `slugs/{slug}` claim docs written in
+   * the same transaction as the project write — a claim doc can't exist
+   * uncommitted, so two concurrent writers can't both take a slug. The
+   * `where(slug==)` read additionally catches projects that predate claims.
+   * (Firestore requires all reads to precede writes inside a transaction.)
+   */
+  private async claimSlug(
+    tx: FirebaseFirestore.Transaction,
+    db: FirebaseFirestore.Firestore,
+    col: FirebaseFirestore.CollectionReference,
+    slug: string,
+    projectId: string,
+  ) {
+    const claimRef = db.collection(SLUGS).doc(slug);
+    const [claim, existing] = await Promise.all([
+      tx.get(claimRef),
+      tx.get(col.where("slug", "==", slug).limit(2)),
+    ]);
+    if (claim.exists && claim.data()?.projectId !== projectId) {
+      // Orphaned claim — e.g. the project was deleted via the console —
+      // would otherwise block the slug forever; reclaim it.
+      const owner = await tx.get(col.doc(String(claim.data()?.projectId)));
+      if (owner.exists) throw new SlugConflictError(slug);
+    }
+    if (existing.docs.some((d) => d.id !== projectId)) throw new SlugConflictError(slug);
+    return claimRef;
+  }
+
   async create(project: Project) {
     const col = await this.col();
-    await col.doc(project.id).set(project);
+    const db = await firestore();
+    await db.runTransaction(async (tx) => {
+      const claimRef = await this.claimSlug(tx, db, col, project.slug, project.id);
+      tx.set(claimRef, { projectId: project.id });
+      tx.set(col.doc(project.id), project);
+    });
     return project;
   }
 
   async update(id: string, patch: Partial<Project>) {
     const col = await this.col();
+    const db = await firestore();
     const ref = col.doc(id);
-    // Read + write inside a transaction so concurrent edits can't
-    // silently clobber each other's fields.
-    return (await firestore()).runTransaction(async (tx) => {
+    return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) return null;
+      const current = migrateProject(snap.data() as Project);
+      let claimRef: FirebaseFirestore.DocumentReference | null = null;
+      let oldClaimRef: FirebaseFirestore.DocumentReference | null = null;
+      if (patch.slug && patch.slug !== current.slug) {
+        claimRef = await this.claimSlug(tx, db, col, patch.slug, id);
+        oldClaimRef = db.collection(SLUGS).doc(current.slug);
+        const old = await tx.get(oldClaimRef);
+        if (!old.exists || old.data()?.projectId !== id) oldClaimRef = null;
+      }
       const updated = {
-        ...migrateProject(snap.data() as Project),
+        ...current,
         ...patch,
         id,
         updatedAt: new Date().toISOString(),
       };
+      if (claimRef) tx.set(claimRef, { projectId: id });
+      if (oldClaimRef) tx.delete(oldClaimRef);
       tx.set(ref, updated);
       return updated;
     });
@@ -177,10 +239,22 @@ class FirestoreStore implements ProjectsRepo {
 
   async remove(id: string) {
     const col = await this.col();
+    const db = await firestore();
     const ref = col.doc(id);
-    if (!(await ref.get()).exists) return false;
-    await ref.delete();
-    return true;
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return false;
+      const slug = (snap.data() as Project).slug;
+      let claimRef: FirebaseFirestore.DocumentReference | null = null;
+      if (slug) {
+        claimRef = db.collection(SLUGS).doc(slug);
+        const claim = await tx.get(claimRef);
+        if (!claim.exists || claim.data()?.projectId !== id) claimRef = null;
+      }
+      if (claimRef) tx.delete(claimRef);
+      tx.delete(ref);
+      return true;
+    });
   }
 }
 
@@ -211,6 +285,8 @@ class ResilientRepo implements ProjectsRepo {
       }
       return res;
     } catch (e) {
+      // A user-facing conflict isn't an infrastructure failure.
+      if (e instanceof SlugConflictError) throw e;
       if (!this.broken)
         console.error("[admin] Firestore failed — reads fall back to JSON store:", e);
       this.broken = true;

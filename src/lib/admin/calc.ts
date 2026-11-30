@@ -59,8 +59,11 @@ export function grandTotal(p: Project): number {
 
 export function monthLabel(startDate: string, monthOffset: number): string {
   const d = parseLocalDate(startDate);
-  d.setMonth(d.getMonth() + monthOffset);
-  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  // Day-of-month is irrelevant to a month label — pin to the 1st so a
+  // 31st start can't overflow into the following month (Jan 31 + 1 → Feb,
+  // not Mar 3).
+  const m = new Date(d.getFullYear(), d.getMonth() + monthOffset, 1);
+  return `${MONTHS[m.getMonth()]} ${m.getFullYear()}`;
 }
 
 export interface MonthSlice {
@@ -187,10 +190,14 @@ export function validateProject(p: Project): Issue[] {
   // overview
   if (!p.projectName.trim()) warn("overview", "Project has no name");
   if (!p.customerName.trim()) warn("overview", "No customer name set — the proposal header will look empty");
-  if (!(p.villaCount >= 1)) err("overview", "Villa count must be at least 1");
+  if (!Number.isInteger(p.villaCount) || p.villaCount < 1)
+    err("overview", "Villa count must be a whole number of at least 1");
+  else if (p.villaCount > 50) err("overview", "Villa count can't exceed 50");
   if (p.landCost < 0 || p.buildCost < 0) err("overview", "Land and build costs can't be negative");
   if (contractPrice(p) <= 0) warn("overview", "Contract price is $0 — charts, totals and ROI will be empty");
-  if (!(p.buildMonths >= 1)) err("overview", "Build duration must be at least 1 month");
+  if (!Number.isInteger(p.buildMonths) || p.buildMonths < 1)
+    err("overview", "Build duration must be a whole number of months, at least 1");
+  else if (p.buildMonths > 60) err("overview", "Build duration can't exceed 60 months");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.startDate) || isNaN(parseLocalDate(p.startDate).getTime()))
     err("overview", "Start date is missing or invalid");
 
@@ -202,6 +209,7 @@ export function validateProject(p: Project): Issue[] {
     base: number,
   ) => {
     const totalPct = planTotalPct(plan);
+    if (plan.length > 120) err("payments", `${label} has ${plan.length} installments — the limit is 120`);
     if (plan.length === 0 && base > 0)
       warn("payments", `${label} is empty — the ${baseName} isn't scheduled`);
     if (plan.length > 0 && base <= 0)
@@ -214,6 +222,8 @@ export function validateProject(p: Project): Issue[] {
       if (!(s.percent >= 0)) err("payments", `${label} installment ${i + 1} has a negative %`);
       if (s.percent === 0) warn("payments", `${label} installment ${i + 1} is 0% — set a value or remove it`);
       if (!(s.month >= 0)) err("payments", `${label} installment ${i + 1} has a negative month`);
+      else if (!Number.isInteger(s.month))
+        err("payments", `${label} installment ${i + 1} has a fractional month — it would never land on the schedule`);
       else if (s.month >= p.buildMonths)
         err("payments", `${label} installment ${i + 1} lands in ${lbl(s.month)} — after the ${p.buildMonths}-month build ends`);
     });
@@ -226,24 +236,32 @@ export function validateProject(p: Project): Issue[] {
   validatePlan("Construction payment plan", "build cost", p.buildPlan, p.buildCost);
 
   // extra costs
+  if (p.extraCosts.length > 50)
+    err("payments", `${p.extraCosts.length} one-off costs — the limit is 50`);
   p.extraCosts.forEach((c, i) => {
     const name = c.label.trim() || `cost #${i + 1}`;
     if (!(c.amount >= 0)) err("payments", `"${name}" has a negative amount`);
     else if (c.amount === 0) warn("payments", `"${name}" has no amount set`);
     if (!c.label.trim()) warn("payments", `One-off cost #${i + 1} has no label`);
     if (!(c.month >= 0)) err("payments", `"${name}" has a negative month`);
+    else if (!Number.isInteger(c.month))
+      err("payments", `"${name}" has a fractional month — it would never land on the schedule`);
     else if (c.month >= p.buildMonths)
       warn("payments", `"${name}" lands in ${lbl(c.month)} — after the ${p.buildMonths}-month build ends`);
   });
 
   // phases
+  if (p.phases.length > 30) err("stages", `${p.phases.length} phases — the limit is 30`);
   p.phases.forEach((ph) => {
     const name = ph.name.trim() || "unnamed phase";
     if (!ph.name.trim()) warn("stages", "A phase has no name");
     if (ph.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(ph.dueDate))
       warn("stages", `Phase "${name}" has an invalid deadline`);
     if (!(ph.startMonth >= 0)) err("stages", `Phase "${name}" starts before month 1`);
-    if (!(ph.durationMonths >= 1)) err("stages", `Phase "${name}" needs a duration of at least 1 month`);
+    else if (!Number.isInteger(ph.startMonth))
+      err("stages", `Phase "${name}" has a fractional start month`);
+    if (!Number.isInteger(ph.durationMonths) || ph.durationMonths < 1)
+      err("stages", `Phase "${name}" needs a whole-month duration of at least 1`);
     else if (phaseEndMonth(ph) > p.buildMonths)
       warn("stages", `Phase "${name}" ends in ${lbl(phaseEndMonth(ph))} — well beyond the ${p.buildMonths}-month build`);
   });
@@ -264,11 +282,15 @@ export function validateProject(p: Project): Issue[] {
   const deductions = (r.otaFeePct ?? 0) / 100 + (r.managementFeePct ?? 0) / 100;
   if (deductions >= 1)
     err("returns", "OTA + management fees total 100% — net revenue would be zero");
+  if ((r.expenses ?? []).length > 50)
+    err("returns", `${r.expenses.length} expense lines — the limit is 50`);
   (r.expenses ?? []).forEach((e, i) => {
     if (!e.name.trim()) warn("returns", `Operating expense #${i + 1} has no name`);
     if (!(e.monthly >= 0)) err("returns", `Expense "${e.name.trim() || `#${i + 1}`}" can't be negative`);
   });
-  if (!(r.years >= 1)) err("returns", "Projection needs at least 1 year");
+  if (!Number.isInteger(r.years) || r.years < 1)
+    err("returns", "Projection needs a whole number of years, at least 1");
+  else if (r.years > 30) err("returns", "Projection is capped at 30 years");
   if (r.annualGrowthPct <= -50) warn("returns", `Annual growth of ${r.annualGrowthPct}% seems extreme`);
   const units = Math.max(1, p.villaCount || 1);
   const y1gross = (r.nightlyRate * (r.occupancyPct / 100)) * 360 * units;
@@ -301,32 +323,56 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
 
   for (const k of ["customerName", "projectName", "villaType", "startDate", "slug"] as const)
     if (str(src[k])) out[k] = src[k];
-  for (const k of ["landColor", "buildColor"] as const) if (str(src[k])) out[k] = src[k];
+  // Colors must be hex literals — anything else (e.g. `url(...)`) would
+  // let a writer pull external resources into the public proposal page.
+  const isColor = (v: unknown): v is string => str(v) && /^#[0-9a-fA-F]{3,8}$/.test(v);
+  for (const k of ["landColor", "buildColor"] as const) if (isColor(src[k])) out[k] = src[k];
   if (src.status === "draft" || src.status === "active" || src.status === "archived")
     out.status = src.status;
   if (str(src.currency) && CURRENCIES.some((c) => c.code === src.currency))
     out.currency = src.currency;
-  for (const k of ["villaCount", "landCost", "buildCost", "buildMonths"] as const)
+  for (const k of ["landCost", "buildCost"] as const)
     if (num(src[k])) out[k] = src[k];
+  // Whole-unit fields — a fractional month/count silently corrupts the
+  // timeline and scaling, so round rather than drop the field.
+  for (const k of ["villaCount", "buildMonths"] as const)
+    if (num(src[k])) out[k] = Math.round(src[k] as number);
 
   const isStep = (s: unknown): boolean =>
     isObj(s) && num(s.month) && num(s.percent);
   for (const k of ["landPlan", "buildPlan"] as const)
-    if (Array.isArray(src[k]) && src[k].every(isStep)) out[k] = src[k];
+    if (Array.isArray(src[k]) && src[k].length <= 120)
+      out[k] = (src[k] as { month: number; percent: number }[])
+        .filter(isStep)
+        .map((s) => ({ month: Math.round(s.month), percent: s.percent }));
 
   const isExtra = (e: unknown): boolean =>
     isObj(e) &&
-    str(e.id) && str(e.label) && str(e.category) && num(e.amount) && num(e.month) &&
-    (e.color === undefined || str(e.color));
-  if (Array.isArray(src.extraCosts) && src.extraCosts.every(isExtra)) out.extraCosts = src.extraCosts;
+    str(e.id) && str(e.label) && str(e.category) && num(e.amount) && num(e.month);
+  if (Array.isArray(src.extraCosts) && src.extraCosts.length <= 50)
+    out.extraCosts = (src.extraCosts as ExtraCost[])
+      .filter(isExtra)
+      .map((e) => ({
+        ...e,
+        color: isColor(e.color) ? e.color : undefined,
+        month: Math.round(e.month),
+      }));
 
   const STATUSES = ["not-started", "in-progress", "done"];
   const isPhase = (ph: unknown): boolean =>
-    isObj(ph) && str(ph.id) && str(ph.name) && str(ph.color) &&
+    isObj(ph) && str(ph.id) && str(ph.name) &&
     num(ph.startMonth) && num(ph.durationMonths) &&
     STATUSES.includes(ph.status as string) && str(ph.notes) &&
     (ph.dueDate === undefined || str(ph.dueDate));
-  if (Array.isArray(src.phases) && src.phases.every(isPhase)) out.phases = src.phases;
+  if (Array.isArray(src.phases) && src.phases.length <= 30)
+    out.phases = (src.phases as Phase[])
+      .filter(isPhase)
+      .map((ph) => ({
+        ...ph,
+        color: isColor(ph.color) ? ph.color : "#8a8a8a",
+        startMonth: Math.round(ph.startMonth),
+        durationMonths: Math.round(ph.durationMonths),
+      }));
 
   if (isObj(src.revenue)) {
     const r = src.revenue;
@@ -338,9 +384,9 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
     ] as const;
     if (
       numeric.every((k) => num(r[k])) &&
-      Array.isArray(r.expenses) && r.expenses.every(isExpense)
+      Array.isArray(r.expenses) && r.expenses.length <= 50 && r.expenses.every(isExpense)
     ) {
-      out.revenue = src.revenue;
+      out.revenue = { ...(r as unknown as RevenueAssumptions), years: Math.round(r.years as number) };
     }
   }
   return out as Partial<Project>;
@@ -440,12 +486,11 @@ export function monthlyProjections(
   const r = scenarioRevenue(p.revenue, scenario);
   const units = Math.max(1, p.villaCount || 1);
   const start = parseLocalDate(p.startDate);
-  start.setMonth(start.getMonth() + p.buildMonths);
+  const base = new Date(start.getFullYear(), start.getMonth() + p.buildMonths, 1);
   const opex = monthlyExpenses(r) * units;
   const out: MonthlyProjection[] = [];
   for (let i = 0; i < 12; i++) {
-    const d = new Date(start);
-    d.setMonth(d.getMonth() + i);
+    const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
     const s = BALI_SEASONALITY[d.getMonth()];
     const occupancyPct = Math.min(97, r.occupancyPct * s);
     const adr = r.nightlyRate * (0.9 + s * 0.1);
@@ -534,9 +579,11 @@ export function fmtCompact(n: number, currency = DEFAULT_CURRENCY): string {
   const sym = currencySymbol(currency);
   const abs = Math.abs(n);
   const sign = n < 0 ? "-" : "";
-  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(1)}M`;
+  // strip a meaningless trailing ".0" — "$45K", not "$45.0K"
+  const trim = (s: string) => (s.endsWith(".0") ? s.slice(0, -2) : s);
+  if (abs >= 1_000_000) return `${sign}${sym}${trim((abs / 1_000_000).toFixed(1))}M`;
   if (abs >= 1_000)
-    return `${sign}${sym}${(abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1)}K`;
+    return `${sign}${sym}${trim((abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1))}K`;
   return `${sign}${sym}${abs.toFixed(0)}`;
 }
 
@@ -653,16 +700,27 @@ export function migrateProject(raw: Project): Project {
     .paymentPlan;
   // Base fields every stored doc must have — docs written before a field
   // existed (phases, extraCosts, villaCount, colors) get sane defaults.
+  // Whole-unit fields are rounded here too, so dirty legacy docs can't hit
+  // the blocking "fractional month/count" validation on load.
   const base = {
     ...raw,
-    revenue,
-    villaCount: raw.villaCount ?? 1,
+    revenue: { ...revenue, years: Math.max(1, Math.round(revenue.years ?? 10)) },
+    villaCount: Math.max(1, Math.round(raw.villaCount ?? 1)),
     currency: raw.currency ?? DEFAULT_CURRENCY,
     landCost: raw.landCost ?? 0,
     buildCost: raw.buildCost ?? 0,
-    buildMonths: raw.buildMonths ?? 12,
-    phases: Array.isArray(raw.phases) ? raw.phases : [],
-    extraCosts: Array.isArray(raw.extraCosts) ? raw.extraCosts : [],
+    buildMonths: Math.max(1, Math.round(raw.buildMonths ?? 12)),
+    phases: Array.isArray(raw.phases)
+      ? raw.phases.map((ph) => ({
+          ...ph,
+          color: /^#[0-9a-fA-F]{3,8}$/.test(ph.color ?? "") ? ph.color : "#8a8a8a",
+          startMonth: Math.round(ph.startMonth ?? 0),
+          durationMonths: Math.round(ph.durationMonths ?? 1),
+        }))
+      : [],
+    extraCosts: Array.isArray(raw.extraCosts)
+      ? raw.extraCosts.map((c) => ({ ...c, month: Math.round(c.month ?? 0) }))
+      : [],
   };
   const out = { ...base } as Project & { paymentPlan?: unknown };
   if (Array.isArray(raw.landPlan) && Array.isArray(raw.buildPlan)) {

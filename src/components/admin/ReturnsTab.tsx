@@ -23,9 +23,11 @@ import { Card, Field, MoneyInput, inputCls } from "./ui";
 export function ReturnsTab({
   project,
   update,
+  readOnly = false,
 }: {
   project: Project;
   update: (patch: Partial<Project>) => void;
+  readOnly?: boolean;
 }) {
   const [scenario, setScenario] = useState<RevenueScenario>("default");
   const cur = currencyOf(project);
@@ -56,9 +58,9 @@ export function ReturnsTab({
   const opexMonthly = monthlyExpenses(r);
 
   const scenarios: { key: RevenueScenario; label: string; hint: string }[] = [
-    { key: "pessimistic", label: "Pessimistic", hint: "−20%" },
+    { key: "pessimistic", label: "Pessimistic", hint: "rate −20% · occ −20%" },
     { key: "default", label: "Default", hint: "" },
-    { key: "optimistic", label: "Optimistic", hint: "+20%" },
+    { key: "optimistic", label: "Optimistic", hint: "rate +20% · occ +10%" },
   ];
 
   return (
@@ -87,6 +89,10 @@ export function ReturnsTab({
         </div>
       </div>
 
+      {/* The scenario pills above stay interactive for viewers — they only
+          change local view state. Everything below mutates via update(). */}
+      <fieldset disabled={readOnly} className="contents">
+        <div className="mt-5 space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Revenue assumptions" className="lg:col-span-2">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -169,13 +175,16 @@ export function ReturnsTab({
                 max={30}
                 className={inputCls}
                 value={r.years}
-                onChange={(e) => setR({ years: Math.max(1, Math.min(30, +e.target.value || 1)) })}
+                onChange={(e) => setR({ years: Math.max(1, Math.min(30, Math.round(+e.target.value || 1))) })}
               />
             </Field>
           </div>
-          <p className="mt-3 text-xs text-gunmetal/50">
-            PB1 is tax-inclusive: a {r.pb1Pct}% rate takes gross ÷ {((100 + r.pb1Pct) / r.pb1Pct || 0).toFixed(1)} of revenue.
-          </p>
+          {r.pb1Pct > 0 && (
+            <p className="mt-3 text-xs text-gunmetal/50">
+              PB1 is tax-inclusive: a {r.pb1Pct}% rate takes gross ÷{" "}
+              {((100 + r.pb1Pct) / r.pb1Pct).toFixed(1)} of revenue.
+            </p>
+          )}
         </Card>
 
         <Card title="At a glance">
@@ -389,7 +398,7 @@ export function ReturnsTab({
                       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-gunmetal/10">
                         <div
                           className="h-full rounded-full bg-blue-green"
-                          style={{ width: `${Math.min(100, y.recoveredPct)}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, y.recoveredPct))}%` }}
                         />
                       </div>
                       {y.recoveredPct.toFixed(0)}%
@@ -401,6 +410,8 @@ export function ReturnsTab({
           </table>
         </div>
       </Card>
+        </div>
+      </fieldset>
     </div>
   );
 }

@@ -17,7 +17,13 @@ type Tab = (typeof TABS)[number];
 
 type SaveState = "idle" | "saving" | "saved" | "error" | "invalid";
 
-export function ProjectEditor({ initial }: { initial: Project }) {
+export function ProjectEditor({
+  initial,
+  readOnly = false,
+}: {
+  initial: Project;
+  readOnly?: boolean;
+}) {
   const [project, setProject] = useState<Project>(initial);
   const [tab, setTab] = useState<Tab>("Overview");
   const [save, setSave] = useState<SaveState>("idle");
@@ -25,10 +31,13 @@ export function ProjectEditor({ initial }: { initial: Project }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const inFlight = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retries = useRef(0);
   const latest = useRef(project);
   latest.current = project;
 
   function update(patch: Partial<Project>) {
+    if (readOnly) return;
     dirty.current = true;
     setProject((p) => ({ ...p, ...patch }));
   }
@@ -48,18 +57,26 @@ export function ProjectEditor({ initial }: { initial: Project }) {
     { dependencies: [tab] },
   );
 
-  // Single-flight save — if a PATCH is already running this is a no-op and
-  // the next debounced pass persists whatever changed in the meantime.
+  function schedulePersist(delay = 800) {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => persist(), delay);
+  }
+
+  // Single-flight save — edits that arrive while a PATCH is in flight set
+  // `dirty` again and get persisted by the retry in `finally`. A failed
+  // PATCH keeps `dirty` and retries with backoff (capped — the unmount and
+  // pagehide flushes remain as last resort).
   async function persist(keepalive = false) {
-    if (inFlight.current) return;
-    dirty.current = false;
+    if (readOnly || inFlight.current) return;
     if (hasBlockingErrors(validateProject(latest.current))) {
       setSave("invalid");
-      return;
+      return; // dirty stays true — saves once the fields validate again
     }
+    dirty.current = false;
     inFlight.current = true;
     setSave("saving");
     const { id, createdAt, updatedAt, ...body } = latest.current;
+    let failed = false;
     try {
       const res = await fetch(`/api/admin/projects/${id}`, {
         method: "PATCH",
@@ -67,11 +84,25 @@ export function ProjectEditor({ initial }: { initial: Project }) {
         body: JSON.stringify(body),
         keepalive,
       });
-      setSave(res.ok ? "saved" : "error");
+      if (res.ok) {
+        setSave("saved");
+        retries.current = 0;
+      } else {
+        setSave("error");
+        failed = true;
+        dirty.current = true;
+      }
     } catch {
       setSave("error");
+      failed = true;
+      dirty.current = true;
     } finally {
       inFlight.current = false;
+      if (dirty.current) {
+        if (failed) retries.current += 1;
+        if (!failed || retries.current < 6)
+          schedulePersist(failed ? Math.min(800 * 2 ** retries.current, 15000) : 800);
+      }
       setTimeout(() => setSave((s) => (s === "saved" ? "idle" : s)), 2000);
     }
   }
@@ -79,26 +110,41 @@ export function ProjectEditor({ initial }: { initial: Project }) {
   // Debounced auto-save — graphs/tables react instantly from local state.
   useEffect(() => {
     if (!dirty.current) return;
-    const t = setTimeout(() => persist(), 800);
-    return () => clearTimeout(t);
+    schedulePersist();
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
-  // Last-chance flush when the tab is closed/navigated mid-edit.
+  // Last-chance keepalive PATCH for real unloads and client-side
+  // navigations (App Router unmounts never fire pagehide). On a hard
+  // unload we flush even mid-flight — the browser is about to kill the
+  // in-flight (non-keepalive) request anyway, so latest wins. On unmount
+  // the JS context stays alive, so mid-flight edits are left to the
+  // in-flight request's own retry instead.
+  function flushKeepalive(force = false) {
+    if (readOnly || !dirty.current) return;
+    if (inFlight.current && !force) return;
+    if (hasBlockingErrors(validateProject(latest.current))) return;
+    dirty.current = false;
+    const { id, createdAt, updatedAt, ...body } = latest.current;
+    fetch(`/api/admin/projects/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      keepalive: true,
+    }).catch(() => {});
+  }
+
   useEffect(() => {
-    const flush = () => {
-      if (dirty.current && !inFlight.current) {
-        dirty.current = false;
-        const { id, createdAt, updatedAt, ...body } = latest.current;
-        fetch(`/api/admin/projects/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          keepalive: true,
-        }).catch(() => {});
-      }
+    const onPageHide = () => flushKeepalive(true);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      flushKeepalive(); // unmount — the Back link and notifications navigate client-side
     };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const shareUrl = `/p/${project.slug}`;
@@ -155,6 +201,12 @@ export function ProjectEditor({ initial }: { initial: Project }) {
         </div>
       </div>
 
+      {readOnly && (
+        <div className="rounded-lg border border-gunmetal/15 bg-gunmetal/5 px-4 py-2.5 text-sm text-gunmetal/70">
+          View-only access — you&apos;re signed in as a viewer. Ask an admin to make changes.
+        </div>
+      )}
+
       <div className="flex gap-1 overflow-x-auto border-b border-gunmetal/10">
         {TABS.map((t) => (
           <button
@@ -173,11 +225,22 @@ export function ProjectEditor({ initial }: { initial: Project }) {
 
       <IssueBanner issues={issues} />
 
+      {/* fieldset[disabled] locks every form control inside the tab panels
+          without touching each component — update() is also guarded.
+          ReturnsTab manages its own fieldset so the scenario pills (view
+          state only) stay usable for viewers. */}
       <div ref={panelRef}>
-        {tab === "Overview" && <OverviewTab project={project} update={update} />}
-        {tab === "Payments" && <PaymentsTab project={project} update={update} />}
-        {tab === "Stages" && <StagesTab project={project} update={update} />}
-        {tab === "Returns" && <ReturnsTab project={project} update={update} />}
+        {tab === "Returns" ? (
+          <ReturnsTab project={project} update={update} readOnly={readOnly} />
+        ) : (
+          <fieldset disabled={readOnly} className="contents">
+            {tab === "Overview" && <OverviewTab project={project} update={update} />}
+            {tab === "Payments" && <PaymentsTab project={project} update={update} />}
+            {tab === "Stages" && (
+              <StagesTab project={project} update={update} readOnly={readOnly} />
+            )}
+          </fieldset>
+        )}
       </div>
     </div>
   );

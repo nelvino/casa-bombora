@@ -59,7 +59,9 @@
     @apply text-xl md:text-2xl;
   }
   
-  p {
+  /* The marketing-site paragraph rhythm must not leak into the admin
+     panel — every <p> there would pick up a stray bottom margin. */
+  :where(body:not(:has(#admin-panel))) p {
     @apply font-sans text-base leading-relaxed mb-4;
   }
   

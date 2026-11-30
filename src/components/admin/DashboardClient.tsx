@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/anim";
+import { villaTypeLabel } from "@/lib/admin/calc";
 import { StatusPill } from "./ui";
 
 interface Row {
@@ -21,7 +22,13 @@ interface Row {
   startDate: string;
 }
 
-export function DashboardClient({ projects }: { projects: Row[] }) {
+export function DashboardClient({
+  projects,
+  readOnly = false,
+}: {
+  projects: Row[];
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,18 +68,24 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
   }
 
   async function duplicate(id: string) {
+    if (busy) return;
+    setBusy(true);
     setError(null);
-    const res = await fetch("/api/admin/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ duplicateId: id }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(res.status === 403 ? "Your account is read-only." : body.error ?? "Duplicate failed");
-      return;
+    try {
+      const res = await fetch("/api/admin/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duplicateId: id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(res.status === 403 ? "Your account is read-only." : body.error ?? "Duplicate failed");
+        return;
+      }
+      router.push(`/admin/projects/${body.id}`);
+    } finally {
+      setBusy(false);
     }
-    router.push(`/admin/projects/${body.id}`);
   }
 
   async function remove(id: string, name: string) {
@@ -90,13 +103,19 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
     <div ref={ref} className="rounded-xl border border-gunmetal/10 bg-white shadow-sm">
       <div className="flex items-center justify-between border-b border-gunmetal/10 px-5 py-4">
         <h2 className="font-serif text-lg text-gunmetal">Projects</h2>
-        <button
-          onClick={createProject}
-          disabled={busy}
-          className="flex items-center gap-1.5 rounded-lg bg-gunmetal px-3.5 py-2 text-sm font-medium text-alabaster transition-colors hover:bg-gunmetal/90 disabled:opacity-60"
-        >
-          <Plus className="h-4 w-4" /> New project
-        </button>
+        {readOnly ? (
+          <span className="rounded-full border border-gunmetal/15 bg-gunmetal/5 px-3 py-1 text-xs font-medium text-gunmetal/60">
+            View-only
+          </span>
+        ) : (
+          <button
+            onClick={createProject}
+            disabled={busy}
+            className="flex items-center gap-1.5 rounded-lg bg-gunmetal px-3.5 py-2 text-sm font-medium text-alabaster transition-colors hover:bg-gunmetal/90 disabled:opacity-60"
+          >
+            <Plus className="h-4 w-4" /> New project
+          </button>
+        )}
       </div>
 
       {error && (
@@ -136,7 +155,7 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
                   </td>
                   <td className="px-3 py-3 text-gunmetal/70">{p.customerName || "—"}</td>
                   <td className="px-3 py-3 text-gunmetal/70">
-                    {p.villaCount}× {p.villaType}
+                    {p.villaCount}× {villaTypeLabel(p.villaType)}
                   </td>
                   <td className="px-3 py-3 text-gunmetal/70">{p.buildMonths} mo</td>
                   <td className="px-3 py-3 font-medium text-gunmetal">{p.totalLabel}</td>
@@ -154,20 +173,25 @@ export function DashboardClient({ projects }: { projects: Row[] }) {
                       >
                         <ExternalLink className="h-4 w-4" />
                       </a>
-                      <button
-                        onClick={() => duplicate(p.id)}
-                        title="Duplicate proposal"
-                        className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-gunmetal/5 hover:text-blue-green"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => remove(p.id, p.projectName)}
-                        title="Delete project"
-                        className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            onClick={() => duplicate(p.id)}
+                            disabled={busy}
+                            title="Duplicate proposal"
+                            className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-gunmetal/5 hover:text-blue-green disabled:opacity-40"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => remove(p.id, p.projectName)}
+                            title="Delete project"
+                            className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

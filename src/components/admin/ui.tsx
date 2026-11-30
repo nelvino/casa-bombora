@@ -31,6 +31,29 @@ export function Field({
 }
 
 /**
+ * Paste-tolerant money parsing. Commas are always grouping separators
+ * ("1,500,000" → 1500000); a single dot with ≤2 trailing digits is a
+ * decimal ("350.50" → 351, "12.5" → 13); any other dot pattern is
+ * grouping ("150.000" → 150000, "1.500.000" → 1500000). Capped at 15
+ * integer digits to stay inside float precision (IDR runs long).
+ */
+function parseMoneyInput(raw: string): number {
+  let s = raw.replace(/[^\d.,]/g, "");
+  if (!s) return 0;
+  if (s.includes(",")) {
+    s = s.replace(/,/g, "");
+    const frac = s.split(".")[1];
+    s = s.split(".").length === 2 && frac.length <= 2 ? s : s.replace(/\./g, "");
+  } else {
+    const parts = s.split(".");
+    s = parts.length === 2 && parts[1].length <= 2 ? s : s.replace(/\./g, "");
+  }
+  const intPart = s.split(".")[0];
+  if (intPart.length > 15) s = intPart.slice(0, 15);
+  return Math.round(parseFloat(s) || 0);
+}
+
+/**
  * Money input — text input that formats with thousand separators while
  * keeping a numeric value. The caret is restored after each reformat so
  * typing mid-number doesn't jump the cursor to the end.
@@ -51,17 +74,16 @@ export function MoneyInput({
       type="text"
       inputMode="numeric"
       className={className ?? inputCls}
-      value={value ? value.toLocaleString("en-US") : ""}
+      value={value.toLocaleString("en-US")}
       placeholder={placeholder}
       onChange={(e) => {
         const el = e.target;
         const caret = el.selectionStart ?? el.value.length;
         const digitsBefore = el.value.slice(0, caret).replace(/\D/g, "").length;
-        const digits = el.value.replace(/\D/g, "");
-        const num = digits === "" ? 0 : parseInt(digits, 10);
+        const num = parseMoneyInput(el.value);
         onChange(num);
         requestAnimationFrame(() => {
-          const formatted = num ? num.toLocaleString("en-US") : "";
+          const formatted = num.toLocaleString("en-US");
           let pos = 0;
           let seen = 0;
           while (pos < formatted.length && seen < digitsBefore) {

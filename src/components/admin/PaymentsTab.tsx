@@ -178,7 +178,7 @@ export function PaymentsTab({
                       max={60}
                       className={inputCls}
                       value={c.month}
-                      onChange={(e) => setCost(i, { month: Math.max(0, +e.target.value || 0) })}
+                      onChange={(e) => setCost(i, { month: Math.max(0, Math.round(+e.target.value || 0)) })}
                     />
                   </Field>
                   <button
@@ -342,7 +342,7 @@ function PlanEditor({
                     min={0}
                     className={inputCls}
                     value={s.month}
-                    onChange={(e) => setStep(i, { month: Math.max(0, +e.target.value || 0) })}
+                    onChange={(e) => setStep(i, { month: Math.max(0, Math.round(+e.target.value || 0)) })}
                   />
                 </Field>
                 <Field

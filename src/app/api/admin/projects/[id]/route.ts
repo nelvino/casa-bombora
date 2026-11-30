@@ -5,7 +5,7 @@ import {
   requireWriter,
   verifySession,
 } from "@/lib/admin/auth";
-import { projects } from "@/lib/admin/store";
+import { projects, SlugConflictError } from "@/lib/admin/store";
 import { sanitizeProjectPatch, validateProject } from "@/lib/admin/calc";
 
 export const dynamic = "force-dynamic";
@@ -33,25 +33,26 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // Only whitelisted, type-checked fields survive — wrong-typed payloads
   // can no longer crash validation below.
   const patch = sanitizeProjectPatch(await req.json().catch(() => ({})));
-  if (patch.slug !== undefined) {
-    if (!SLUG_RE.test(patch.slug))
-      return NextResponse.json(
-        { error: "Slug must be 3-64 chars of lowercase letters, numbers and dashes" },
-        { status: 400 },
-      );
-    const clash = (await projects.list()).some(
-      (p) => p.id !== params.id && p.slug === patch.slug,
+  if (patch.slug !== undefined && !SLUG_RE.test(patch.slug))
+    return NextResponse.json(
+      { error: "Slug must be 3-64 chars of lowercase letters, numbers and dashes" },
+      { status: 400 },
     );
-    if (clash)
-      return NextResponse.json({ error: "That slug is already in use" }, { status: 409 });
-  }
 
   const merged = { ...existing, ...patch, id: existing.id };
   const errors = validateProject(merged).filter((i) => i.level === "error");
   if (errors.length)
     return NextResponse.json({ error: "Validation failed", issues: errors }, { status: 400 });
-  const updated = await projects.update(params.id, patch);
-  return NextResponse.json(updated);
+  // Uniqueness is enforced atomically inside the store's transaction —
+  // concurrent PATCHes can't both claim the same slug.
+  try {
+    const updated = await projects.update(params.id, patch);
+    return NextResponse.json(updated);
+  } catch (e) {
+    if (e instanceof SlugConflictError)
+      return NextResponse.json({ error: "That slug is already in use" }, { status: 409 });
+    throw e;
+  }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {

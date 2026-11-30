@@ -76,7 +76,7 @@ export function PaymentChart({
   const padL = 52;
   const padR = 52;
   const padT = 16;
-  const padB = 46;
+  const padB = 60; // room for the M{n} second line under month labels
   const iw = W - padL - padR;
   const ih = H - padT - padB;
 
@@ -196,6 +196,9 @@ export function PaymentChart({
                   transform={`rotate(${n > 12 ? -38 : 0} ${x(i)} ${padT + ih + 16})`}
                 >
                   {s.label}
+                  <tspan x={x(i)} dy="13" fontWeight="600" fill="#5a564c">
+                    M{s.month}
+                  </tspan>
                 </text>
               ) : null}
             </g>
@@ -260,7 +263,7 @@ export function PaymentChart({
             <HoverTip
               x={x(hover)}
               anchorY={yBar(slices[hover].total)}
-              title={slices[hover].label}
+              title={`${slices[hover].label} · M${slices[hover].month}`}
               rows={[
                 ...(slices[hover].land > 0
                   ? [{ label: "Land", value: fm(slices[hover].land), color: landColor }]
@@ -296,6 +299,13 @@ export function PaymentChart({
           </g>
         )}
       </svg>
+      {slices.length > 0 && (
+        <p className="mt-1 text-center text-xs text-gunmetal/50">
+          {slices.length} month{slices.length === 1 ? "" : "s"} (M0–M
+          {slices[slices.length - 1].month}) · {slices[0].label} →{" "}
+          {slices[slices.length - 1].label}
+        </p>
+      )}
     </div>
   );
 }

@@ -66,7 +66,7 @@ export function OverviewTab({
               min={1}
               className={inputCls}
               value={project.villaCount}
-              onChange={(e) => update({ villaCount: Math.max(1, +e.target.value || 1) })}
+              onChange={(e) => update({ villaCount: Math.max(1, Math.round(+e.target.value || 1)) })}
             />
           </Field>
           <Field label="Villa type">
@@ -122,7 +122,7 @@ export function OverviewTab({
               max={48}
               className={inputCls}
               value={project.buildMonths}
-              onChange={(e) => update({ buildMonths: Math.max(1, +e.target.value || 1) })}
+              onChange={(e) => update({ buildMonths: Math.max(1, Math.round(+e.target.value || 1)) })}
             />
           </Field>
           <Field label="Status">

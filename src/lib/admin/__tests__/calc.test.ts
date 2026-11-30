@@ -127,6 +127,12 @@ describe("monthLabel", () => {
     expect(monthLabel("2026-03-15", 0)).toBe("Mar 2026");
     expect(monthLabel("2026-03-15", 10)).toBe("Jan 2027");
   });
+
+  it("doesn't skip months on 29th–31st start dates", () => {
+    expect(monthLabel("2026-01-31", 1)).toBe("Feb 2026");
+    expect(monthLabel("2026-01-31", 2)).toBe("Mar 2026");
+    expect(monthLabel("2026-12-31", 1)).toBe("Jan 2027");
+  });
 });
 
 // net for a year's gross under the test fixture: 15% OTA, 15% mgt on
@@ -472,7 +478,7 @@ describe("helpers", () => {
 
   it("fmtCompact formats thousands and millions", () => {
     expect(fmtCompact(950)).toBe("$950");
-    expect(fmtCompact(45_000)).toBe("$45.0K");
+    expect(fmtCompact(45_000)).toBe("$45K");
     expect(fmtCompact(150_000)).toBe("$150K");
     expect(fmtCompact(1_250_000)).toBe("$1.3M");
   });
@@ -502,6 +508,33 @@ describe("helpers", () => {
     expect(sanitizeProjectPatch({ currency: "IDR" }).currency).toBe("IDR");
     expect(sanitizeProjectPatch({ currency: "BTC" }).currency).toBeUndefined();
     expect(sanitizeProjectPatch({ currency: 42 }).currency).toBeUndefined();
+  });
+
+  it("sanitizeProjectPatch rounds whole-unit fields instead of dropping them", () => {
+    const patch = sanitizeProjectPatch({
+      villaCount: 1.5,
+      buildMonths: 12.7,
+      landPlan: [{ month: 2.5, percent: 50 }],
+      revenue: { ...project().revenue, years: 10.4 },
+    });
+    expect(patch.villaCount).toBe(2);
+    expect(patch.buildMonths).toBe(13);
+    expect(patch.landPlan?.[0]?.month).toBe(3);
+    expect(patch.revenue?.years).toBe(10);
+  });
+
+  it("sanitizeProjectPatch rejects non-hex colors but keeps the element", () => {
+    const phase = project().phases[0];
+    const patch = sanitizeProjectPatch({
+      phases: [{ ...phase, color: "url(https://evil.example/x.png)" }],
+      landColor: "red",
+    });
+    expect(patch.phases).toHaveLength(1);
+    expect(patch.phases?.[0]?.color).toBe("#8a8a8a");
+    expect(patch.landColor).toBeUndefined();
+    expect(
+      sanitizeProjectPatch({ landColor: "#4fa8a0" }).landColor,
+    ).toBe("#4fa8a0");
   });
 });
 

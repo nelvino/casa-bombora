@@ -20,7 +20,9 @@ export default async function AdminPanelLayout({
   if (!user) redirect("/admin/login");
 
   const all = await listProjects();
+  // Archived projects are dead proposals — their deadlines shouldn't alert.
   const notifications = all
+    .filter((p) => p.status !== "archived")
     .flatMap((p) =>
       phaseAlerts(p).map((a) => ({
         projectId: p.id,
@@ -34,7 +36,7 @@ export default async function AdminPanelLayout({
     .sort((a, b) => b.daysOverdue - a.daysOverdue || a.daysUntil - b.daysUntil);
 
   return (
-    <div className="min-h-screen bg-alabaster">
+    <div id="admin-panel" className="min-h-screen bg-alabaster">
       <header className="sticky top-0 z-40 border-b border-gunmetal/10 bg-alabaster/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
           <Link href="/admin" className="flex items-baseline gap-2">

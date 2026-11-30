@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { revenueWaterfall } from "@/lib/admin/calc";
 
 const NIGHTS_PER_YEAR = 30 * 12; // align with main ROI calculator
 const DEFAULT_MANAGEMENT_FEE_PCT = 20;
-const TAX_PCT = 10;
+const DEFAULT_OTA_FEE_PCT = 15;
+const DEFAULT_MONTHLY_OPEX = 871; // USD per villa — matches defaultExpenses() in lib/admin/calc.ts
+const TAX_PCT = 10; // PB1, tax-inclusive
 
 const PUBLIC_PASSWORD = process.env.NEXT_PUBLIC_PROFIT_PASSWORD || "profit";
 
@@ -34,6 +37,8 @@ export default function ProfitPage() {
   const [nightlyRate, setNightlyRate] = useState(200);
   const [occupancy, setOccupancy] = useState(60); // percent 0-100
   const [managementFeePct, setManagementFeePct] = useState(DEFAULT_MANAGEMENT_FEE_PCT);
+  const [otaFeePct, setOtaFeePct] = useState(DEFAULT_OTA_FEE_PCT);
+  const [monthlyOpex, setMonthlyOpex] = useState(DEFAULT_MONTHLY_OPEX);
   const [currencyMode, setCurrencyMode] = useState<"USD" | "AUD">("AUD");
   const [usdToAud, setUsdToAud] = useState(1);
   const [fxLoading, setFxLoading] = useState(false);
@@ -120,11 +125,26 @@ export default function ProfitPage() {
     }
 
     const occupancyRatio = Math.max(0, Math.min(1, occupancy / 100));
+    const units = Math.max(1, villaQty || 1);
     const baseAnnualGross = nightlyRate * occupancyRatio * NIGHTS_PER_YEAR;
-    const annualGross = baseAnnualGross * Math.max(1, villaQty || 1);
-    const managementFee = (managementFeePct / 100) * annualGross;
-    const tax = (TAX_PCT / 100) * annualGross;
-    const annualNet = annualGross - managementFee - tax;
+    const annualGross = baseAnnualGross * units;
+    // Same waterfall as the formal proposals: OTA off gross → management
+    // on after-OTA → PB1 tax-inclusive → fixed operating costs.
+    const w = revenueWaterfall(
+      annualGross,
+      {
+        nightlyRate,
+        occupancyPct: occupancy,
+        annualGrowthPct: 0,
+        otaFeePct,
+        managementFeePct,
+        pb1Pct: TAX_PCT,
+        expenses: [],
+        years: 10,
+      },
+      monthlyOpex * units * 12,
+    );
+    const annualNet = w.net;
     const monthlyGross = annualGross / 12;
     const monthlyNet = annualNet / 12;
 
@@ -155,7 +175,7 @@ export default function ProfitPage() {
       totalInvested,
       totalPct,
     };
-  }, [totalInvestment, nightlyRate, occupancy, managementFeePct, villaQty, investors]);
+  }, [totalInvestment, nightlyRate, occupancy, managementFeePct, otaFeePct, monthlyOpex, villaQty, investors]);
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
@@ -176,8 +196,9 @@ export default function ProfitPage() {
           </h1>
           <p className="text-gunmetal/70 max-w-2xl">
             Internal view of projected returns per investor share. This route is not linked from the
-            public site. Calculations mirror the main ROI calculator assumptions: 20% management fee
-            and 10% tax on gross revenue, based on 360 nights per year.
+            public site. Uses the same waterfall as the formal proposals: OTA commission off gross,
+            management fee on after-OTA revenue, PB1 tax-inclusive (10%), then fixed operating costs,
+            based on 360 nights per year.
           </p>
         </Container>
       </section>
@@ -269,6 +290,27 @@ export default function ProfitPage() {
 
                 <div className="grid grid-cols-2 gap-4 mt-3">
                   <div>
+                    <label className="block text-sm font-medium text-gunmetal mb-1">OTA fee (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={otaFeePct}
+                      onChange={(e) => setOtaFeePct(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-md border border-gunmetal/20 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-green/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gunmetal mb-1">Opex ($/mo/villa)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={monthlyOpex}
+                      onChange={(e) => setMonthlyOpex(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-md border border-gunmetal/20 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-green/60"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-sm font-medium text-gunmetal mb-1">Management fee (%)</label>
                     <input
                       type="number"
@@ -321,8 +363,9 @@ export default function ProfitPage() {
                 </div>
 
                 <p className="text-[11px] text-gunmetal/60 pt-2">
-                  Management fee {managementFeePct}% and tax {TAX_PCT}% are applied to gross revenue
-                  before distributions. Nights/year assumed at 360. All amounts shown in {currencyMode}.
+                  OTA {otaFeePct}% off gross → management {managementFeePct}% on after-OTA → PB1{" "}
+                  {TAX_PCT}% tax-inclusive → opex ${monthlyOpex}/mo/villa. Nights/year assumed at 360.
+                  All amounts shown in {currencyMode}.
                 </p>
               </div>
 

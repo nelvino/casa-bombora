@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils/cn";
+import { revenueWaterfall } from "@/lib/admin/calc";
 
 export type ROICalculatorProps = {
   className?: string;
@@ -18,13 +19,17 @@ export type ROICalculatorProps = {
   managementFeeDefault?: number; // percent
   managementFeeMin?: number; // percent
   managementFeeMax?: number; // percent
-  taxPercent?: number; // percent
+  taxPercent?: number; // percent — PB1, tax-inclusive
+  otaFeeDefault?: number; // percent of gross
+  monthlyOpexDefault?: number; // USD per month
   currency?: string;
   enableCurrencyToggle?: boolean;
   onChange?: (data: {
     annualGross: number;
+    otaFee: number;
     managementFee: number;
     tax: number;
+    opex: number;
     annualNet: number;
     roi: number;
     paybackYears: number;
@@ -58,6 +63,8 @@ export function ROICalculator({
   managementFeeMin = 15,
   managementFeeMax = 25,
   taxPercent = 10,
+  otaFeeDefault = 15,
+  monthlyOpexDefault = 871, // USD/mo — matches defaultExpenses() in lib/admin/calc.ts
   currency = "USD",
   enableCurrencyToggle = true,
   onChange,
@@ -66,6 +73,8 @@ export function ROICalculator({
   const [rate, setRate] = useState<number>(defaultRate);
   const [occupancy, setOccupancy] = useState<number>(defaultOccupancy); // percent 0-100
   const [mgmtFee, setMgmtFee] = useState<number>(managementFeeDefault); // percent
+  const [otaFee, setOtaFee] = useState<number>(otaFeeDefault); // percent
+  const [monthlyOpex, setMonthlyOpex] = useState<number>(monthlyOpexDefault); // USD/mo
   const [currencyMode, setCurrencyMode] = useState<"USD" | "AUD">("USD");
   const [usdToAud, setUsdToAud] = useState<number>(1);
   const [fxLoading, setFxLoading] = useState<boolean>(false);
@@ -136,21 +145,44 @@ export function ROICalculator({
     };
   }, [enableCurrencyToggle]);
 
-  const fx = currencyMode === "AUD" ? usdToAud : 1;
+  const fx = currencyMode === "AUD" && usdToAud ? usdToAud : 1;
 
+  // Same waterfall the proposals use: OTA off gross → management on
+  // after-OTA → PB1 tax-inclusive → fixed operating costs.
   const calc = useMemo(() => {
     const occupancyRatio = Math.max(0, Math.min(1, occupancy / 100));
 
     const annualGross = rate * occupancyRatio * NIGHTS_PER_YEAR;
-    const managementFee = (mgmtFee / 100) * annualGross;
-    const tax = (taxPercent / 100) * annualGross;
-    const annualNet = annualGross - managementFee - tax;
+    const w = revenueWaterfall(
+      annualGross,
+      {
+        nightlyRate: rate,
+        occupancyPct: occupancy,
+        annualGrowthPct: 0,
+        otaFeePct: otaFee,
+        managementFeePct: mgmtFee,
+        pb1Pct: taxPercent,
+        expenses: [],
+        years: 10,
+      },
+      monthlyOpex * 12,
+    );
+    const annualNet = w.net;
 
     const roi = investment > 0 ? (annualNet / investment) * 100 : 0;
     const paybackYears = annualNet > 0 ? investment / annualNet : Infinity;
 
-    return { annualGross, managementFee, tax, annualNet, roi, paybackYears };
-  }, [rate, occupancy, mgmtFee, taxPercent, investment]);
+    return {
+      annualGross,
+      otaFee: w.ota,
+      managementFee: w.management,
+      tax: w.pb1,
+      opex: w.expenses,
+      annualNet,
+      roi,
+      paybackYears,
+    };
+  }, [rate, occupancy, otaFee, mgmtFee, taxPercent, monthlyOpex, investment]);
 
   // Notify parent when derived values change
   useEffect(() => {
@@ -203,6 +235,16 @@ export function ROICalculator({
               />
 
               <LabeledSlider
+                label="OTA Commission"
+                suffix="%"
+                min={0}
+                max={30}
+                step={0.5}
+                value={otaFee}
+                onChange={setOtaFee}
+              />
+
+              <LabeledSlider
                 label="Management Fee"
                 suffix="%"
                 min={managementFeeMin}
@@ -210,6 +252,16 @@ export function ROICalculator({
                 step={1}
                 value={mgmtFee}
                 onChange={setMgmtFee}
+              />
+
+              <LabeledSlider
+                label="Monthly Operating Costs"
+                prefix={currencyMode === "USD" ? "$" : "A$"}
+                min={Math.round(300 * fx)}
+                max={Math.round(2500 * fx)}
+                step={10}
+                value={Math.round(monthlyOpex * fx)}
+                onChange={(v) => setMonthlyOpex(v / fx)}
               />
 
               {enableCurrencyToggle && (
@@ -271,13 +323,18 @@ export function ROICalculator({
 
             <div className="mt-6 space-y-3 text-sm">
               <Row label="Annual Gross Income" value={formatCurrency(calc.annualGross * fx, currencyMode)} />
-              <Row label={`Management Fee (${mgmtFee}% )`} value={formatCurrency(calc.managementFee * fx, currencyMode)} negative />
-              <Row label={`Tax (${taxPercent}% )`} value={formatCurrency(calc.tax * fx, currencyMode)} negative />
+              <Row label={`OTA commission (${otaFee}%)`} value={formatCurrency(calc.otaFee * fx, currencyMode)} negative />
+              <Row label={`Management Fee (${mgmtFee}% after OTA)`} value={formatCurrency(calc.managementFee * fx, currencyMode)} negative />
+              <Row label={`PB1 Tax (${taxPercent}% inclusive)`} value={formatCurrency(calc.tax * fx, currencyMode)} negative />
+              <Row label="Operating costs" value={formatCurrency(calc.opex * fx, currencyMode)} negative />
               <div className="h-px bg-gunmetal/10 my-2" />
               <Row label="Annual Net Income" value={formatCurrency(calc.annualNet * fx, currencyMode)} highlight />
             </div>
 
-            <p className="text-[11px] text-gunmetal/60 mt-4">Estimates only. Nights/year assumed at 360 to reflect 30 days × 12 months.</p>
+            <p className="text-[11px] text-gunmetal/60 mt-4">
+              Estimates only — same model as our formal proposals: OTA off gross, management on
+              after-OTA revenue, PB1 tax-inclusive, fixed operating costs. Nights/year assumed at 360.
+            </p>
           </div>
         </div>
       </div>

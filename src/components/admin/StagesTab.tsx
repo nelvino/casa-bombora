@@ -18,9 +18,11 @@ const COLUMNS: { status: PhaseStatus; title: string }[] = [
 export function StagesTab({
   project,
   update,
+  readOnly = false,
 }: {
   project: Project;
   update: (patch: Partial<Project>) => void;
+  readOnly?: boolean;
 }) {
   const [editing, setEditing] = useState<Phase | null>(null);
   const [dragOver, setDragOver] = useState<{
@@ -138,6 +140,7 @@ export function StagesTab({
                     {a.phase.name}
                   </span>
                   <span
+                    suppressHydrationWarning
                     className={`text-xs font-medium ${
                       a.kind === "overdue"
                         ? "text-red-600"
@@ -220,8 +223,9 @@ export function StagesTab({
                       <StageCard
                         ph={ph}
                         startDate={project.startDate}
+                        readOnly={readOnly}
                         ghost={dragOver?.id === ph.id}
-                        onOpen={() => setEditing(ph)}
+                        onOpen={() => !readOnly && setEditing(ph)}
                         onMove={movePhase}
                         onDragOver={(t) => setDragOver({ id: ph.id, ...t })}
                         onDrop={(t) => dropCard(ph.id, t)}
@@ -245,9 +249,12 @@ export function StagesTab({
       <Card title="Timeline (Gantt)">
         <Gantt
           project={project}
-          onPhaseClick={setEditing}
-          onPhaseMove={(id, startMonth, durationMonths) =>
-            patchPhase(id, { startMonth, durationMonths })
+          onPhaseClick={readOnly ? undefined : setEditing}
+          onPhaseMove={
+            readOnly
+              ? undefined
+              : (id, startMonth, durationMonths) =>
+                  patchPhase(id, { startMonth, durationMonths })
           }
         />
       </Card>
@@ -271,7 +278,7 @@ export function StagesTab({
                   className={inputCls}
                   value={editing.startMonth}
                   onChange={(e) =>
-                    setEditing({ ...editing, startMonth: Math.max(0, +e.target.value || 0) })
+                    setEditing({ ...editing, startMonth: Math.max(0, Math.round(+e.target.value || 0)) })
                   }
                 />
               </Field>
@@ -283,7 +290,7 @@ export function StagesTab({
                   className={inputCls}
                   value={editing.durationMonths}
                   onChange={(e) =>
-                    setEditing({ ...editing, durationMonths: Math.max(1, +e.target.value || 1) })
+                    setEditing({ ...editing, durationMonths: Math.max(1, Math.round(+e.target.value || 1)) })
                   }
                 />
               </Field>
@@ -394,6 +401,7 @@ function dueBadge(ph: Phase): { label: string; cls: string } | null {
 function StageCard({
   ph,
   startDate,
+  readOnly = false,
   ghost,
   onOpen,
   onMove,
@@ -403,6 +411,7 @@ function StageCard({
 }: {
   ph: Phase;
   startDate: string;
+  readOnly?: boolean;
   ghost: boolean;
   onOpen: () => void;
   onMove: (id: string, dir: -1 | 1) => void;
@@ -426,7 +435,7 @@ function StageCard({
         setTimeout(() => (movedRef.current = false), 50);
       }
     },
-    { filterTaps: true, threshold: 4, pointer: { touch: true } },
+    { enabled: !readOnly, filterTaps: true, threshold: 4, pointer: { touch: true } },
   );
 
   const dragging = mv !== null;
@@ -445,7 +454,9 @@ function StageCard({
       } ${
         dragging
           ? "z-50 cursor-grabbing border-blue-green/40 shadow-xl"
-          : "cursor-grab border-gunmetal/10 shadow-sm transition-shadow hover:shadow-md"
+          : readOnly
+            ? "border-gunmetal/10 shadow-sm"
+            : "cursor-grab border-gunmetal/10 shadow-sm transition-shadow hover:shadow-md"
       }`}
       style={{
         position: "relative",
@@ -466,6 +477,7 @@ function StageCard({
             <p className="truncate text-sm font-medium text-gunmetal">{ph.name}</p>
             {due && (
               <span
+                suppressHydrationWarning
                 className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${due.cls}`}
               >
                 {due.label}

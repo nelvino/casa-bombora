@@ -32,8 +32,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     setError("");
     try {
       await exchange({ email, password });
-    } catch {
-      setError("Invalid email or password");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      setError(
+        msg.toLowerCase().includes("too many") ? msg : "Invalid email or password",
+      );
       setLoading(false);
     }
   }
