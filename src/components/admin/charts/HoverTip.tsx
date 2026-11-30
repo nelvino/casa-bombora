@@ -27,8 +27,16 @@ export function HoverTip({
   minX: number;
   maxX: number;
 }) {
-  const w = 168;
   const lineH = 15;
+  // SVG text can't wrap — size the card to the widest row (est ~5.6px/char
+  // at fontSize 10, ~6.2px for the bolder title) so long labels/values
+  // don't overlap. Capped; textLength compresses anything still too long.
+  const cw = (s: string) => s.length * 5.6;
+  const widestRow = rows.reduce(
+    (m, r) => Math.max(m, 21 + cw(r.label) + 8 + cw(r.value) + 10),
+    title.length * 6.2 + 20,
+  );
+  const w = Math.max(168, Math.min(280, widestRow));
   const h = 24 + rows.length * lineH;
   const tx = Math.max(minX, Math.min(x - w / 2, maxX - w));
   const ty = Math.max(2, anchorY - h - 8);
@@ -54,7 +62,18 @@ export function HoverTip({
       {rows.map((r, i) => (
         <g key={i}>
           <circle cx={tx + 13} cy={ty + 27 + i * lineH} r={3} fill={r.color ?? "#8a8578"} />
-          <text x={tx + 21} y={ty + 31 + i * lineH} fontSize={10} fill="#55534a">
+          <text
+            x={tx + 21}
+            y={ty + 31 + i * lineH}
+            fontSize={10}
+            fill="#55534a"
+            textLength={
+              cw(r.label) > w - 31 - cw(r.value) - 18
+                ? Math.max(24, w - 31 - cw(r.value) - 18)
+                : undefined
+            }
+            lengthAdjust="spacingAndGlyphs"
+          >
             {r.label}
           </text>
           <text
