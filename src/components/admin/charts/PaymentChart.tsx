@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { MonthSlice } from "@/lib/admin/calc";
+import type { Phase } from "@/lib/admin/types";
 import { COST_CATEGORY_COLORS, DEFAULT_CURRENCY, fmtCompact, fmtMoney } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
 import { HoverTip } from "./HoverTip";
@@ -28,12 +29,14 @@ export function PaymentChart({
   landColor = "#b08a4f",
   buildColor = "#445464",
   currency = DEFAULT_CURRENCY,
+  phases = [],
 }: {
   slices: MonthSlice[];
   height?: number;
   landColor?: string;
   buildColor?: string;
   currency?: string;
+  phases?: Phase[];
 }) {
   const fm = (n: number) => fmtMoney(n, currency);
   const fc = (n: number) => fmtCompact(n, currency);
@@ -43,6 +46,7 @@ export function PaymentChart({
   useGSAP(
     () => {
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      tl.from("[data-phase-band]", { opacity: 0, duration: 0.4 }, 0);
       tl.from("[data-bar]", {
         scaleY: 0,
         transformOrigin: "50% 100%",
@@ -96,6 +100,28 @@ export function PaymentChart({
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(maxBar * t));
   const cumTicks = [0, 0.5, 1].map((t) => Math.round(maxCum * t));
 
+  // Phases that complete before the first payment month (e.g. "Sourcing &
+  // Negotiation") get a tinted band so the pre-contract months don't look
+  // like dead space. Driven by the phase's own start/duration/color — edit
+  // the phase and the band follows.
+  const monthIdx = (m: number) => slices.findIndex((s) => s.month === m);
+  const firstPayMonth = slices.find((s) => s.total > 0)?.month;
+  const slotAt = (m: number) => {
+    const i = monthIdx(m);
+    return i === -1 ? n : i;
+  };
+  const prePhases =
+    firstPayMonth == null
+      ? []
+      : phases
+          .filter((ph) => ph.startMonth + ph.durationMonths <= firstPayMonth)
+          .map((ph) => ({
+            ph,
+            x0: padL + slot * slotAt(ph.startMonth),
+            x1: padL + slot * slotAt(ph.startMonth + ph.durationMonths),
+          }))
+          .filter((b) => b.x1 > b.x0);
+
   return (
     <div ref={ref} className="w-full overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="img" aria-label="Payment timeline">
@@ -114,6 +140,41 @@ export function PaymentChart({
             {fc(t)}
           </text>
         ))}
+
+        {/* pre-payment phase bands (e.g. Sourcing & Negotiation) */}
+        {prePhases.map(({ ph, x0, x1 }) => {
+          const c = ph.color ?? "#8a8a8a";
+          const w = x1 - x0;
+          return (
+            <g key={ph.id ?? ph.name} data-phase-band>
+              <rect x={x0} y={padT} width={w} height={ih} fill={c} opacity="0.1" rx="6" />
+              <rect
+                x={x0}
+                y={padT}
+                width={w}
+                height={ih}
+                fill="none"
+                stroke={c}
+                strokeWidth="1"
+                strokeDasharray="4 3"
+                opacity="0.4"
+                rx="6"
+              />
+              <text
+                x={(x0 + x1) / 2}
+                y={padT + 13}
+                textAnchor="middle"
+                fontSize="9.5"
+                fontStyle="italic"
+                fill="#5a564c"
+                textLength={w < 118 ? Math.max(28, w - 8) : undefined}
+                lengthAdjust="spacingAndGlyphs"
+              >
+                {ph.name}
+              </text>
+            </g>
+          );
+        })}
 
         {slices.map((s, i) => {
           let acc = 0;
@@ -265,6 +326,17 @@ export function PaymentChart({
               anchorY={yBar(slices[hover].total)}
               title={`${slices[hover].label} · M${slices[hover].month}`}
               rows={[
+                ...(prePhases
+                  .filter(
+                    ({ ph }) =>
+                      slices[hover].month >= ph.startMonth &&
+                      slices[hover].month < ph.startMonth + ph.durationMonths,
+                  )
+                  .map(({ ph }) => ({
+                    label: ph.name,
+                    value: "no payments due",
+                    color: ph.color ?? "#8a8a8a",
+                  }))),
                 ...(slices[hover].land > 0
                   ? [{ label: "Land", value: fm(slices[hover].land), color: landColor }]
                   : []),

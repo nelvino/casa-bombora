@@ -92,7 +92,7 @@ export function PaymentsTab({
               </span>
             ))}
         </div>
-        <PaymentChart slices={slices} landColor={landC} buildColor={buildC} currency={cur} />
+        <PaymentChart slices={slices} landColor={landC} buildColor={buildC} currency={cur} phases={project.phases} />
       </Card>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">

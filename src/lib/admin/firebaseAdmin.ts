@@ -68,30 +68,50 @@ export function firebaseAdminEnabled(): boolean {
   return _enabled;
 }
 
-let _app: App | null = null;
+// Memoize on globalThis, not module scope: Next dev loads this module in
+// several isolated module graphs (RSC, route handlers), and hot reloads
+// re-instantiate it. A module-level memo lets a second instance call
+// initializeApp()/settings() on the already-initialized SDK → the throw
+// silently degrades reads to the JSON fallback. globalThis is shared.
+const _g = globalThis as {
+  __cbApp?: Promise<App>;
+  __cbDb?: Promise<FirebaseFirestore.Firestore>;
+};
 
 async function adminApp(): Promise<App> {
-  if (_app) return _app;
-  const { cert, getApp, getApps, initializeApp } = await import("firebase-admin/app");
-  if (getApps().length) return (_app = getApp());
-  const serviceAccount = _serviceAccount ?? parseServiceAccount();
-  if (!serviceAccount)
-    throw new Error("FIREBASE_SERVICE_ACCOUNT missing or invalid");
-  return (_app = initializeApp({ credential: cert(serviceAccount) }));
+  return (_g.__cbApp ??= (async () => {
+    const { cert, getApp, getApps, initializeApp } = await import("firebase-admin/app");
+    if (getApps().length) return getApp();
+    const serviceAccount = _serviceAccount ?? parseServiceAccount();
+    if (!serviceAccount)
+      throw new Error("FIREBASE_SERVICE_ACCOUNT missing or invalid");
+    return initializeApp({ credential: cert(serviceAccount) });
+  })()).catch((e) => {
+    // A poisoned cache must self-heal — an early failure (e.g. transient
+    // network) otherwise stays rejected for the life of the process.
+    _g.__cbApp = undefined;
+    throw e;
+  });
 }
 
-// Memoize the PROMISE, not the instance — two concurrent first calls
-// would otherwise both run settings() and the second throws.
-let _dbPromise: Promise<FirebaseFirestore.Firestore> | null = null;
-
 export function adminDb() {
-  return (_dbPromise ??= (async () => {
+  return (_g.__cbDb ??= (async () => {
     const { getFirestore } = await import("firebase-admin/firestore");
     const db = getFirestore(await adminApp());
     // Silently drop undefined fields instead of throwing — sanitizers
     // and patches can produce them for optional keys (e.g. a cost with
     // no color), and a missing optional field should never 500 a save.
-    db.settings({ ignoreUndefinedProperties: true });
+    // Another module instance may have already called settings() on this
+    // shared instance (stale globalThis after a dev reload) — the settings
+    // are identical, so the "already initialized" throw is safe to ignore.
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      /* settings already applied by an earlier module instance */
+    }
     return db;
-  })());
+  })()).catch((e) => {
+    _g.__cbDb = undefined;
+    throw e;
+  });
 }

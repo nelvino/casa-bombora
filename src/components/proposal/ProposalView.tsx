@@ -239,6 +239,7 @@ export function ProposalView({ project }: { project: Project }) {
             landColor={landColor(project)}
             buildColor={buildColor(project)}
             currency={displayCur}
+            phases={project.phases}
           />
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gunmetal/60">
             <span className="flex items-center gap-1.5">
