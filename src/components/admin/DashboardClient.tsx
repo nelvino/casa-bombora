@@ -144,7 +144,10 @@ export function DashboardClient({
             </thead>
             <tbody>
               {projects.map((p) => (
-                <tr key={p.id} className="border-b border-gunmetal/5 last:border-0 hover:bg-alabaster/60">
+                <tr
+                  key={p.id}
+                  className="border-b border-gunmetal/5 transition-colors last:border-0 hover:bg-alabaster/60"
+                >
                   <td className="px-5 py-3">
                     <Link
                       href={`/admin/projects/${p.id}`}
@@ -169,7 +172,7 @@ export function DashboardClient({
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Open public proposal"
-                        className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-gunmetal/5 hover:text-blue-green"
+                        className="rounded-lg p-1.5 text-gunmetal/45 transition-all duration-150 hover:bg-blue-green/10 hover:text-blue-green active:scale-90"
                       >
                         <ExternalLink className="h-4 w-4" />
                       </a>
@@ -179,14 +182,14 @@ export function DashboardClient({
                             onClick={() => duplicate(p.id)}
                             disabled={busy}
                             title="Duplicate proposal"
-                            className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-gunmetal/5 hover:text-blue-green disabled:opacity-40"
+                            className="rounded-lg p-1.5 text-gunmetal/45 transition-all duration-150 hover:bg-moss-green/10 hover:text-moss-green active:scale-90 disabled:opacity-40"
                           >
                             <Copy className="h-4 w-4" />
                           </button>
                           <button
                             onClick={() => remove(p.id, p.projectName)}
                             title="Delete project"
-                            className="rounded-lg p-1.5 text-gunmetal/50 transition-colors hover:bg-red-50 hover:text-red-600"
+                            className="rounded-lg p-1.5 text-gunmetal/45 transition-all duration-150 hover:bg-brown/10 hover:text-brown active:scale-90"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>

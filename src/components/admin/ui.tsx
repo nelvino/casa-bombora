@@ -265,15 +265,31 @@ export function IssueBanner({ issues }: { issues: Issue[] }) {
 
 export function StatusPill({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    draft: "bg-gunmetal/10 text-gunmetal/70",
-    active: "bg-blue-green/15 text-blue-green",
-    archived: "bg-lion/15 text-lion",
-    "not-started": "bg-gunmetal/10 text-gunmetal/70",
-    "in-progress": "bg-blue-green/15 text-blue-green",
-    done: "bg-green-700/15 text-green-800",
+    draft: "bg-gunmetal/5 text-gunmetal/60 ring-gunmetal/15",
+    active: "bg-emerald-500/10 text-emerald-700 ring-emerald-600/30",
+    archived: "bg-lion/15 text-brown ring-lion/40",
+    "not-started": "bg-gunmetal/5 text-gunmetal/60 ring-gunmetal/15",
+    "in-progress": "bg-blue-green/10 text-blue-green ring-blue-green/30",
+    done: "bg-emerald-500/10 text-emerald-700 ring-emerald-600/30",
   };
+  const dots: Record<string, string> = {
+    draft: "bg-gunmetal/40",
+    active: "bg-emerald-600",
+    archived: "bg-brown/60",
+    "not-started": "bg-gunmetal/40",
+    "in-progress": "bg-blue-green",
+    done: "bg-emerald-600",
+  };
+  const pulse = status === "active" || status === "in-progress";
   return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[status] ?? styles.draft}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${styles[status] ?? styles.draft}`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${dots[status] ?? dots.draft} ${
+          pulse ? "animate-pulse" : ""
+        }`}
+      />
       {status.replace("-", " ")}
     </span>
   );
