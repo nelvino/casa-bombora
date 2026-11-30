@@ -80,7 +80,18 @@ async function adminApp(): Promise<App> {
   return (_app = initializeApp({ credential: cert(serviceAccount) }));
 }
 
-export async function adminDb() {
-  const { getFirestore } = await import("firebase-admin/firestore");
-  return getFirestore(await adminApp());
+// Memoize the PROMISE, not the instance — two concurrent first calls
+// would otherwise both run settings() and the second throws.
+let _dbPromise: Promise<FirebaseFirestore.Firestore> | null = null;
+
+export function adminDb() {
+  return (_dbPromise ??= (async () => {
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const db = getFirestore(await adminApp());
+    // Silently drop undefined fields instead of throwing — sanitizers
+    // and patches can produce them for optional keys (e.g. a cost with
+    // no color), and a missing optional field should never 500 a save.
+    db.settings({ ignoreUndefinedProperties: true });
+    return db;
+  })());
 }

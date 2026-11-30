@@ -220,9 +220,13 @@ class FirestoreStore implements ProjectsRepo {
       let oldClaimRef: FirebaseFirestore.DocumentReference | null = null;
       if (patch.slug && patch.slug !== current.slug) {
         claimRef = await this.claimSlug(tx, db, col, patch.slug, id);
-        oldClaimRef = db.collection(SLUGS).doc(current.slug);
-        const old = await tx.get(oldClaimRef);
-        if (!old.exists || old.data()?.projectId !== id) oldClaimRef = null;
+        // A legacy doc could have an empty slug — doc("") is an invalid
+        // path and would 500 the transaction.
+        if (current.slug) {
+          const old = await tx.get(db.collection(SLUGS).doc(current.slug));
+          if (old.exists && old.data()?.projectId === id)
+            oldClaimRef = db.collection(SLUGS).doc(current.slug);
+        }
       }
       const updated = {
         ...current,

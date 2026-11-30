@@ -220,7 +220,6 @@ export function validateProject(p: Project): Issue[] {
       warn("payments", `${label} only covers ${round1(totalPct)}% of the ${baseName} — ${round1(100 - totalPct)}% is unallocated`);
     plan.forEach((s, i) => {
       if (!(s.percent >= 0)) err("payments", `${label} installment ${i + 1} has a negative %`);
-      if (s.percent === 0) warn("payments", `${label} installment ${i + 1} is 0% — set a value or remove it`);
       if (!(s.month >= 0)) err("payments", `${label} installment ${i + 1} has a negative month`);
       else if (!Number.isInteger(s.month))
         err("payments", `${label} installment ${i + 1} has a fractional month — it would never land on the schedule`);
@@ -353,25 +352,35 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
     out.extraCosts = (src.extraCosts as ExtraCost[])
       .filter(isExtra)
       .map((e) => ({
-        ...e,
-        color: isColor(e.color) ? e.color : undefined,
+        // Explicit whitelist — unknown keys don't reach Firestore, and
+        // `color` only survives as valid hex (an undefined value would
+        // make tx.set throw a 500).
+        id: e.id,
+        label: e.label,
+        category: e.category,
+        amount: e.amount,
         month: Math.round(e.month),
+        ...(isColor(e.color) ? { color: e.color } : {}),
       }));
 
   const STATUSES = ["not-started", "in-progress", "done"];
   const isPhase = (ph: unknown): boolean =>
     isObj(ph) && str(ph.id) && str(ph.name) &&
     num(ph.startMonth) && num(ph.durationMonths) &&
-    STATUSES.includes(ph.status as string) && str(ph.notes) &&
-    (ph.dueDate === undefined || str(ph.dueDate));
+    STATUSES.includes(ph.status as string) && str(ph.notes);
   if (Array.isArray(src.phases) && src.phases.length <= 30)
     out.phases = (src.phases as Phase[])
       .filter(isPhase)
       .map((ph) => ({
-        ...ph,
-        color: isColor(ph.color) ? ph.color : "#8a8a8a",
+        id: ph.id,
+        name: ph.name,
+        status: ph.status,
         startMonth: Math.round(ph.startMonth),
         durationMonths: Math.round(ph.durationMonths),
+        notes: ph.notes,
+        color: isColor(ph.color) ? ph.color : "#8a8a8a",
+        // a non-string dueDate is dropped, not the whole phase
+        ...(str(ph.dueDate) ? { dueDate: ph.dueDate } : {}),
       }));
 
   if (isObj(src.revenue)) {
@@ -386,7 +395,21 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
       numeric.every((k) => num(r[k])) &&
       Array.isArray(r.expenses) && r.expenses.length <= 50 && r.expenses.every(isExpense)
     ) {
-      out.revenue = { ...(r as unknown as RevenueAssumptions), years: Math.round(r.years as number) };
+      const rr = r as unknown as Record<string, number>;
+      out.revenue = {
+        nightlyRate: rr.nightlyRate,
+        occupancyPct: rr.occupancyPct,
+        annualGrowthPct: rr.annualGrowthPct,
+        otaFeePct: rr.otaFeePct,
+        managementFeePct: rr.managementFeePct,
+        pb1Pct: rr.pb1Pct,
+        years: Math.round(rr.years),
+        expenses: (r.expenses as ExpenseItem[]).map((e) => ({
+          id: e.id,
+          name: e.name,
+          monthly: e.monthly,
+        })),
+      } satisfies RevenueAssumptions;
     }
   }
   return out as Partial<Project>;
@@ -685,12 +708,27 @@ export function defaultExpenses(): ExpenseItem[] {
 function migrateRevenue(raw: Project): RevenueAssumptions {
   const r = (raw.revenue ?? {}) as RevenueAssumptions & { taxPct?: number };
   const { taxPct, ...rest } = r;
+  // Coerce to real numbers — a missing/non-numeric field would fail the
+  // sanitizer's numeric check and silently drop the whole revenue block.
+  const nr = (v: unknown, d: number) =>
+    typeof v === "number" && Number.isFinite(v) ? v : d;
   return {
     ...rest,
-    otaFeePct: r.otaFeePct ?? 15,
-    managementFeePct: r.managementFeePct ?? 15,
-    pb1Pct: r.pb1Pct ?? taxPct ?? 10,
-    expenses: Array.isArray(r.expenses) ? r.expenses : defaultExpenses(),
+    nightlyRate: nr(r.nightlyRate, 0),
+    occupancyPct: nr(r.occupancyPct, 80),
+    annualGrowthPct: nr(r.annualGrowthPct, 0),
+    otaFeePct: nr(r.otaFeePct, 15),
+    managementFeePct: nr(r.managementFeePct, 15),
+    pb1Pct: nr(r.pb1Pct, nr(taxPct, 10)),
+    expenses: Array.isArray(r.expenses)
+      ? r.expenses
+          .filter((e) => e && typeof e === "object")
+          .map((e) => ({
+            id: e.id ?? uid(),
+            name: e.name ?? "Expense",
+            monthly: nr(e.monthly, 0),
+          }))
+      : defaultExpenses(),
   };
 }
 
@@ -710,32 +748,60 @@ export function migrateProject(raw: Project): Project {
     landCost: raw.landCost ?? 0,
     buildCost: raw.buildCost ?? 0,
     buildMonths: Math.max(1, Math.round(raw.buildMonths ?? 12)),
+    customerName: raw.customerName ?? "",
+    projectName: raw.projectName ?? "Untitled project",
     phases: Array.isArray(raw.phases)
-      ? raw.phases.map((ph) => ({
-          ...ph,
-          color: /^#[0-9a-fA-F]{3,8}$/.test(ph.color ?? "") ? ph.color : "#8a8a8a",
-          startMonth: Math.round(ph.startMonth ?? 0),
-          durationMonths: Math.round(ph.durationMonths ?? 1),
-        }))
+      ? raw.phases
+          .filter((ph) => ph && typeof ph === "object")
+          .map((ph) => ({
+            ...ph,
+            // isPhase() requires all of these — a doc missing one would
+            // have the whole phase silently dropped by the sanitizer.
+            id: ph.id ?? uid(),
+            name: ph.name ?? "Phase",
+            status: ["not-started", "in-progress", "done"].includes(ph.status as string)
+              ? ph.status
+              : "not-started",
+            color: /^#[0-9a-fA-F]{3,8}$/.test(ph.color ?? "") ? ph.color : "#8a8a8a",
+            notes: ph.notes ?? "",
+            dueDate: typeof ph.dueDate === "string" ? ph.dueDate : undefined,
+            startMonth: Math.round(ph.startMonth ?? 0),
+            durationMonths: Math.round(ph.durationMonths ?? 1),
+          }))
       : [],
     extraCosts: Array.isArray(raw.extraCosts)
-      ? raw.extraCosts.map((c) => ({ ...c, month: Math.round(c.month ?? 0) }))
+      ? raw.extraCosts
+          .filter((c) => c && typeof c === "object")
+          .map((c) => ({
+            ...c,
+            id: c.id ?? uid(),
+            label: c.label ?? "Cost",
+            category: c.category ?? "other",
+            amount: typeof c.amount === "number" && Number.isFinite(c.amount) ? c.amount : 0,
+            month: Math.round(c.month ?? 0),
+          }))
       : [],
   };
   const out = { ...base } as Project & { paymentPlan?: unknown };
-  if (Array.isArray(raw.landPlan) && Array.isArray(raw.buildPlan)) {
-    // already new-shaped — just sanitise float noise on the percents
-    const clean = (s: { month: number; percent: number }) => ({
-      month: Math.round(s.month),
-      percent: Math.round(s.percent * 100) / 100,
-    });
-    out.landPlan = raw.landPlan.map(clean);
-    out.buildPlan = raw.buildPlan.map(clean);
-  } else {
-    const plan = (legacy ?? []).map((s) => ({ month: s.month, percent: s.percent }));
-    out.landPlan = base.landCost > 0 ? plan.map((s) => ({ ...s })) : [];
-    out.buildPlan = base.buildCost > 0 ? plan : [];
-  }
+  const isStep = (s: unknown): s is { month: number; percent: number } =>
+    !!s && typeof s === "object";
+  const clean = (s: { month: number; percent: number }) => ({
+    month: Math.round(s.month ?? 0),
+    percent: Math.round((s.percent ?? 0) * 100) / 100,
+  });
+  const legacyPlan = Array.isArray(legacy) ? legacy.filter(isStep).map(clean) : [];
+  // Each plan migrates independently — a doc with only landPlan shouldn't
+  // lose it just because buildPlan is absent.
+  out.landPlan = Array.isArray(raw.landPlan)
+    ? raw.landPlan.filter(isStep).map(clean)
+    : base.landCost > 0
+      ? legacyPlan
+      : [];
+  out.buildPlan = Array.isArray(raw.buildPlan)
+    ? raw.buildPlan.filter(isStep).map(clean)
+    : base.buildCost > 0
+      ? legacyPlan
+      : [];
   delete out.paymentPlan;
   return out;
 }
