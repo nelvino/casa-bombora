@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/anim";
 import { villaTypeLabel } from "@/lib/admin/calc";
 import { StatusPill } from "./ui";
@@ -31,6 +31,7 @@ export function DashboardClient({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -151,9 +152,13 @@ export function DashboardClient({
                   <td className="px-5 py-3">
                     <Link
                       href={`/admin/projects/${p.id}`}
-                      className="font-medium text-gunmetal hover:text-blue-green"
+                      onClick={() => setOpeningId(p.id)}
+                      className="inline-flex items-center gap-1.5 font-medium text-gunmetal hover:text-blue-green"
                     >
                       {p.projectName}
+                      {openingId === p.id && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-green" />
+                      )}
                     </Link>
                   </td>
                   <td className="px-3 py-3 text-gunmetal/70">{p.customerName || "—"}</td>

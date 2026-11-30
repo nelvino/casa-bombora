@@ -238,7 +238,7 @@ describe("default plans", () => {
     const plan = defaultLandPlan(12);
     expect(plan.reduce((s, x) => s + x.percent, 0)).toBe(100);
     expect(plan).toHaveLength(2);
-    expect(plan[0].month).toBe(0);
+    expect(plan[0].month).toBe(2); // first tranche lands at land-contract signing (~M2), after sourcing
   });
 });
 

@@ -646,29 +646,35 @@ export function uid(): string {
 
 export function defaultPhases(buildMonths: number): Phase[] {
   return [
-    { id: uid(), name: "Land & Legal", color: "#b08a4f", startMonth: 0, durationMonths: 2, status: "not-started", notes: "Due diligence, lease agreement, notary, permits kickoff." },
-    { id: uid(), name: "Design & Permits", color: "#7a6fa8", startMonth: 1, durationMonths: 3, status: "not-started", notes: "Architecture, engineering drawings, PBG/SLF permits." },
-    { id: uid(), name: "Construction", color: "#4fa8a0", startMonth: 3, durationMonths: Math.max(4, buildMonths - 5), status: "not-started", notes: "Structure, MEP, roofing, finishes. Weekly photo reports." },
-    { id: uid(), name: "Interior & FF&E", color: "#a89a6f", startMonth: Math.max(3, buildMonths - 3), durationMonths: 2, status: "not-started", notes: "Furniture, fixtures, styling, snagging." },
-    { id: uid(), name: "Handover & Management", color: "#6fa87a", startMonth: Math.max(4, buildMonths - 1), durationMonths: 2, status: "not-started", notes: "Final inspection, handover pack, onboarding with management." },
+    // Stage 0 — sourcing & negotiation runs BEFORE any client cost:
+    // present land/price options, agree terms, then the land contract
+    // signs around month 2 with the first payment.
+    { id: uid(), name: "Sourcing & Negotiation", color: "#8a8a8a", startMonth: 0, durationMonths: 2, status: "not-started", notes: "Understand goals, present land & price options, LOI & terms. No client costs." },
+    { id: uid(), name: "Land & Legal", color: "#b08a4f", startMonth: 2, durationMonths: 2, status: "not-started", notes: "Land contract signed (~M2), due diligence, lease agreement, notary, permits kickoff." },
+    { id: uid(), name: "Design & Permits", color: "#7a6fa8", startMonth: 2, durationMonths: 3, status: "not-started", notes: "Architecture, engineering drawings, PBG/SLF permits." },
+    { id: uid(), name: "Construction", color: "#4fa8a0", startMonth: 5, durationMonths: Math.max(4, buildMonths - 7), status: "not-started", notes: "Structure, MEP, roofing, finishes. Weekly photo reports." },
+    { id: uid(), name: "Interior & FF&E", color: "#a89a6f", startMonth: Math.max(5, buildMonths - 3), durationMonths: 2, status: "not-started", notes: "Furniture, fixtures, styling, snagging." },
+    { id: uid(), name: "Handover & Management", color: "#6fa87a", startMonth: Math.max(6, buildMonths - 1), durationMonths: 2, status: "not-started", notes: "Final inspection, handover pack, onboarding with management." },
   ];
 }
 
 export function defaultLandPlan(buildMonths: number): { month: number; percent: number }[] {
   const m = Math.max(1, buildMonths);
+  // First tranche lands when the land contract signs (~M2) — after the
+  // negotiation stage, not on day 0.
   return [
-    { month: 0, percent: 50 },
-    { month: Math.min(6, m - 1), percent: 50 },
+    { month: Math.min(2, m - 1), percent: 50 },
+    { month: Math.min(8, m - 1), percent: 50 },
   ];
 }
 
 export function defaultBuildPlan(buildMonths: number): { month: number; percent: number }[] {
   const m = Math.max(1, buildMonths);
   return [
-    { month: 0, percent: 20 },
     { month: Math.min(2, m - 1), percent: 20 },
-    { month: Math.min(5, m - 1), percent: 20 },
-    { month: Math.min(8, m - 1), percent: 20 },
+    { month: Math.min(4, m - 1), percent: 20 },
+    { month: Math.min(7, m - 1), percent: 20 },
+    { month: Math.min(10, m - 1), percent: 20 },
     { month: m - 1, percent: 20 },
   ];
 }
