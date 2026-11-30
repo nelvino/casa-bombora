@@ -25,6 +25,15 @@
   font-family: 'TahomaCustom', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
 }
 
+/* Playfair Display's $/€/£ glyphs use old-style double strokes; swap just
+   those codepoints for Georgia (single-stroke serif) via unicode-range. */
+@font-face {
+  font-family: 'CurrencySerif';
+  src: local('Georgia'), local('Times New Roman'), local('Arial');
+  unicode-range: U+0024, U+00A3, U+20AC;
+  font-display: swap;
+}
+
 @layer base {
   body {
     @apply bg-alabaster text-gunmetal antialiased;
