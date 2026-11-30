@@ -17,6 +17,23 @@ type Tab = (typeof TABS)[number];
 
 type SaveState = "idle" | "saving" | "saved" | "error" | "invalid";
 
+function saveFailReason(status: number): string {
+  switch (status) {
+    case 401:
+      return "session expired — reload and sign in again";
+    case 403:
+      return "this account is read-only";
+    case 404:
+      return "project not found — was it deleted?";
+    case 409:
+      return "the slug is already used by another proposal";
+    case 400:
+      return "some fields failed validation";
+    default:
+      return `server error (${status})`;
+  }
+}
+
 export function ProjectEditor({
   initial,
   readOnly = false,
@@ -27,6 +44,7 @@ export function ProjectEditor({
   const [project, setProject] = useState<Project>(initial);
   const [tab, setTab] = useState<Tab>("Overview");
   const [save, setSave] = useState<SaveState>("idle");
+  const [failReason, setFailReason] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
@@ -87,13 +105,16 @@ export function ProjectEditor({
       if (res.ok) {
         setSave("saved");
         retries.current = 0;
+        setFailReason(null);
       } else {
         setSave("error");
+        setFailReason(saveFailReason(res.status));
         failed = true;
         dirty.current = true;
       }
     } catch {
       setSave("error");
+      setFailReason("connection lost — check your network, edits are safe");
       failed = true;
       dirty.current = true;
     } finally {
@@ -173,13 +194,29 @@ export function ProjectEditor({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gunmetal/50" role="status">
-            {save === "saving" && "Saving…"}
-            {save === "saved" && "Saved ✓"}
-            {save === "error" && "Save failed"}
-            {save === "invalid" && "Fix issues to save"}
-          </span>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {save === "error" ? (
+            <span
+              className="flex max-w-full items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700"
+              role="alert"
+            >
+              <span className="min-w-0">
+                Save failed{failReason ? ` — ${failReason}` : ""}
+              </span>
+              <button
+                onClick={() => persist()}
+                className="font-semibold underline underline-offset-2 hover:text-red-900"
+              >
+                Retry now
+              </button>
+            </span>
+          ) : (
+            <span className="text-xs text-gunmetal/50" role="status">
+              {save === "saving" && "Saving…"}
+              {save === "saved" && "Saved ✓"}
+              {save === "invalid" && "Fix issues to save"}
+            </span>
+          )}
           <button
             onClick={() => {
               navigator.clipboard.writeText(`${location.origin}${shareUrl}`);
