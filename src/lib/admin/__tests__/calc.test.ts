@@ -16,6 +16,8 @@ import {
   monthlyProjections,
   newProject,
   phaseAlerts,
+  phaseDepCycle,
+  shiftDependents,
   planTotalPct,
   paymentTimeline,
   phaseEndMonth,
@@ -25,7 +27,7 @@ import {
   hasBlockingErrors,
   yearlyProjections,
 } from "../calc";
-import type { Project } from "../types";
+import type { Phase, Project } from "../types";
 
 function project(overrides: Partial<Project> = {}): Project {
   return newProject({
@@ -560,5 +562,52 @@ describe("currency conversion", () => {
     expect(patch.revenue?.nightlyRate).toBe(6_400_000); // 400 * 16000
     // expenses round to 1000s, not precise cents
     for (const e of patch.revenue?.expenses ?? []) expect(e.monthly % 1000).toBe(0);
+  });
+});
+
+describe("shiftDependents", () => {
+  const mk = (id: string, start: number, dur: number, dependsOn?: string): Phase => ({
+    id, name: id, color: "#888", startMonth: start, durationMonths: dur,
+    status: "not-started", notes: "", dependsOn,
+  });
+
+  it("shifts direct and transitive dependents by the end delta, preserving lag", () => {
+    const phases = [
+      mk("a", 0, 2),
+      mk("b", 2, 3, "a"),      // starts exactly at a's end
+      mk("c", 7, 2, "b"),      // 2 months of lag after b
+      mk("d", 0, 1),           // independent — untouched
+    ];
+    // a's end moves 2→4 (+2): b 2→4, c 7→9, d stays
+    const out = shiftDependents(phases.map(p => p.id === "a" ? { ...p, startMonth: 0, durationMonths: 4 } : p), "a", 2);
+    expect(out[1].startMonth).toBe(4);
+    expect(out[2].startMonth).toBe(9);
+    expect(out[3].startMonth).toBe(0);
+  });
+
+  it("handles negative deltas and clamps at month 0", () => {
+    const phases = [mk("a", 4, 2), mk("b", 1, 2, "a")];
+    const out = shiftDependents(phases, "a", -4);
+    expect(out[1].startMonth).toBe(0); // 1 - 4 clamps to 0
+  });
+
+  it("does not re-shift the changed phase inside a cycle", () => {
+    const phases = [mk("a", 0, 2, "b"), mk("b", 2, 2, "a")]; // a↔b cycle
+    const out = shiftDependents(phases, "a", 3);
+    expect(out[0].startMonth).toBe(0); // a untouched
+    expect(out[1].startMonth).toBe(5); // b shifted
+  });
+});
+
+describe("phaseDepCycle", () => {
+  const mk = (id: string, dependsOn?: string): Phase => ({
+    id, name: id, color: "#888", startMonth: 0, durationMonths: 1,
+    status: "not-started", notes: "", dependsOn,
+  });
+
+  it("detects direct and transitive cycles", () => {
+    const phases = [mk("a"), mk("b", "a"), mk("c", "b")];
+    expect(phaseDepCycle(phases, "a", "c")).toBe(true);  // a→c→b→a
+    expect(phaseDepCycle(phases, "c", "a")).toBe(false); // c→a is fine
   });
 });

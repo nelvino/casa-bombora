@@ -4,10 +4,10 @@ import { useRef, useState } from "react";
 import { useDrag } from "@use-gesture/react";
 import { AlertTriangle, Bell, GripVertical, Plus, Trash2 } from "lucide-react";
 import type { Phase, PhaseStatus, Project } from "@/lib/admin/types";
-import { monthLabel, parseLocalDate, phaseAlerts, phaseEndMonth, uid } from "@/lib/admin/calc";
+import { monthLabel, parseLocalDate, phaseAlerts, phaseDepCycle, phaseEndMonth, shiftDependents, uid } from "@/lib/admin/calc";
 import { gsap, useGSAP } from "@/lib/anim";
 import { Gantt } from "./charts/Gantt";
-import { Card, Field, Modal, StatusPill, inputCls } from "./ui";
+import { Card, Field, Modal, inputCls } from "./ui";
 
 const COLUMNS: { status: PhaseStatus; title: string }[] = [
   { status: "not-started", title: "Not started" },
@@ -35,7 +35,19 @@ export function StagesTab({
   const alerts = phaseAlerts(project);
 
   function patchPhase(id: string, patch: Partial<Phase>) {
-    update({ phases: project.phases.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+    const before = project.phases.find((p) => p.id === id);
+    let phases = project.phases.map((p) => (p.id === id ? { ...p, ...patch } : p));
+    // finish→start cascade: if this phase's end month moved, every phase
+    // that depends on it (transitively) shifts by the same delta.
+    if (before && (patch.startMonth !== undefined || patch.durationMonths !== undefined)) {
+      const next = phases.find((p) => p.id === id);
+      if (next) {
+        const delta =
+          next.startMonth + next.durationMonths - (before.startMonth + before.durationMonths);
+        phases = shiftDependents(phases, id, delta);
+      }
+    }
+    update({ phases });
   }
 
   // Pop-in animation for cards that just changed column
@@ -256,6 +268,17 @@ export function StagesTab({
               : (id, startMonth, durationMonths) =>
                   patchPhase(id, { startMonth, durationMonths })
           }
+          onReorder={
+            readOnly
+              ? undefined
+              : (from, to) => {
+                  const arr = [...project.phases];
+                  const [moved] = arr.splice(from, 1);
+                  if (!moved) return;
+                  arr.splice(to, 0, moved);
+                  update({ phases: arr });
+                }
+          }
         />
       </Card>
 
@@ -339,6 +362,42 @@ export function StagesTab({
                 />
               </Field>
             </div>
+            <Field label="Depends on — finish → start">
+              <select
+                className={inputCls}
+                value={editing.dependsOn ?? ""}
+                onChange={(e) => {
+                  const dep = e.target.value || undefined;
+                  const pred = project.phases.find((p) => p.id === dep);
+                  setEditing({
+                    ...editing,
+                    dependsOn: dep,
+                    // snap to the predecessor's end — user can still add lag after
+                    ...(dep && pred
+                      ? { startMonth: pred.startMonth + pred.durationMonths }
+                      : {}),
+                  });
+                }}
+              >
+                <option value="">None — scheduled manually</option>
+                {project.phases
+                  .filter(
+                    (p) =>
+                      p.id !== editing.id &&
+                      !phaseDepCycle(project.phases, editing.id, p.id),
+                  )
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+              {editing.dependsOn && (
+                <p className="mt-1 text-[11px] text-gunmetal/50">
+                  Follows the previous phase — shifts automatically when its end moves.
+                </p>
+              )}
+            </Field>
             <Field label="Notes">
               <textarea
                 rows={3}
@@ -350,7 +409,13 @@ export function StagesTab({
             <div className="flex items-center justify-between pt-1">
               <button
                 onClick={() => {
-                  update({ phases: project.phases.filter((p) => p.id !== editing.id) });
+                  update({
+                    phases: project.phases
+                      .filter((p) => p.id !== editing.id)
+                      .map((p) =>
+                        p.dependsOn === editing.id ? { ...p, dependsOn: undefined } : p,
+                      ),
+                  });
                   setEditing(null);
                 }}
                 className="flex items-center gap-1.5 text-sm text-red-600 hover:underline"

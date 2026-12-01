@@ -46,6 +46,12 @@ export interface Phase {
   notes: string;
   /** optional ISO deadline (YYYY-MM-DD) — drives due/overdue alerts */
   dueDate?: string;
+  /**
+   * Finish-to-start dependency: id of the phase this one follows.
+   * When the predecessor's end month shifts, this phase shifts by the
+   * same delta (preserving any manual lag). See shiftDependents().
+   */
+  dependsOn?: string;
 }
 
 export interface ExpenseItem {

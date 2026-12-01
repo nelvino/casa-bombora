@@ -10,6 +10,12 @@ import { HoverTip } from "./HoverTip";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 
+const STATUS_LABEL: Record<string, string> = {
+  "not-started": "Not started",
+  "in-progress": "In progress",
+  done: "Done",
+};
+
 /** Geometry props as CSS so bars/dots glide when data changes live. */
 const morph = (props: Record<string, number>): CSSProperties =>
   ({
@@ -79,7 +85,26 @@ export function PaymentChart({
   const H = height;
   const padL = 52;
   const padR = 52;
-  const padT = 16;
+
+  // Phase ribbon — a compressed gantt across the top of the chart on the
+  // same month axis. Overlapping phases pack into sub-rows (≤4 shown).
+  const ribbonRows: Phase[][] = [];
+  for (const ph of [...phases].sort((a, b) => a.startMonth - b.startMonth)) {
+    const row = ribbonRows.find(
+      (r) =>
+        !r.some(
+          (q) =>
+            q.startMonth < ph.startMonth + ph.durationMonths &&
+            ph.startMonth < q.startMonth + q.durationMonths,
+        ),
+    );
+    if (row) row.push(ph);
+    else ribbonRows.push([ph]);
+  }
+  const ribbon = ribbonRows.slice(0, 4);
+  const ribbonH = ribbon.length ? ribbon.length * 11 + 6 : 0;
+
+  const padT = 16 + ribbonH;
   const padB = 60; // room for the M{n} second line under month labels
   const iw = W - padL - padR;
   const ih = H - padT - padB;
@@ -100,10 +125,11 @@ export function PaymentChart({
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(maxBar * t));
   const cumTicks = [0, 0.5, 1].map((t) => Math.round(maxCum * t));
 
-  // Phases that complete before the first payment month (e.g. "Sourcing &
-  // Negotiation") get a tinted band so the pre-contract months don't look
-  // like dead space. Driven by the phase's own start/duration/color — edit
-  // the phase and the band follows.
+  // Phase months before the first payment (e.g. "Sourcing & Negotiation")
+  // get a tinted band so the pre-contract months don't look like dead
+  // space. A phase that overlaps the first payment only shades the months
+  // before it — driven by the phase's own start/duration/color, so edits
+  // are followed automatically.
   const monthIdx = (m: number) => slices.findIndex((s) => s.month === m);
   const firstPayMonth = slices.find((s) => s.total > 0)?.month;
   const slotAt = (m: number) => {
@@ -114,11 +140,17 @@ export function PaymentChart({
     firstPayMonth == null
       ? []
       : phases
-          .filter((ph) => ph.startMonth + ph.durationMonths <= firstPayMonth)
+          .filter((ph) => ph.startMonth < firstPayMonth)
           .map((ph) => ({
             ph,
             x0: padL + slot * slotAt(ph.startMonth),
-            x1: padL + slot * slotAt(ph.startMonth + ph.durationMonths),
+            x1:
+              padL +
+              slot *
+                Math.min(
+                  slotAt(ph.startMonth + ph.durationMonths),
+                  slotAt(firstPayMonth),
+                ),
           }))
           .filter((b) => b.x1 > b.x0);
 
@@ -140,6 +172,50 @@ export function PaymentChart({
             {fc(t)}
           </text>
         ))}
+
+        {/* phase ribbon — every phase on the shared month axis */}
+        {ribbon.map((row, r) =>
+          row.map((ph) => {
+            const x0 = padL + slot * slotAt(ph.startMonth);
+            const x1 =
+              padL + slot * Math.min(slotAt(ph.startMonth + ph.durationMonths), n);
+            const w = x1 - x0;
+            if (w <= 0) return null;
+            const y = 6 + r * 11;
+            return (
+              <g key={`rib-${ph.id ?? ph.name}`} data-phase-band>
+                <rect
+                  x={x0}
+                  y={y}
+                  width={w}
+                  height={8}
+                  rx={4}
+                  fill={ph.color ?? "#8a8a8a"}
+                  opacity={
+                    ph.status === "done" ? 0.4 : ph.status === "in-progress" ? 0.9 : 0.65
+                  }
+                >
+                  <title>{`${ph.name} — M${ph.startMonth}→M${ph.startMonth + ph.durationMonths - 1} (${STATUS_LABEL[ph.status] ?? ph.status})`}</title>
+                </rect>
+                {w >= 64 && (
+                  <text
+                    x={(x0 + x1) / 2}
+                    y={y + 6.5}
+                    textAnchor="middle"
+                    fontSize="7.5"
+                    fontWeight="600"
+                    fill="#fff"
+                    className="pointer-events-none select-none"
+                    textLength={Math.min(w - 8, ph.name.length * 4.7)}
+                    lengthAdjust="spacingAndGlyphs"
+                  >
+                    {ph.name}
+                  </text>
+                )}
+              </g>
+            );
+          }),
+        )}
 
         {/* pre-payment phase bands (e.g. Sourcing & Negotiation) */}
         {prePhases.map(({ ph, x0, x1 }) => {
@@ -326,15 +402,19 @@ export function PaymentChart({
               anchorY={yBar(slices[hover].total)}
               title={`${slices[hover].label} · M${slices[hover].month}`}
               rows={[
-                ...(prePhases
+                // phases active in the hovered month
+                ...(phases
                   .filter(
-                    ({ ph }) =>
+                    (ph) =>
                       slices[hover].month >= ph.startMonth &&
                       slices[hover].month < ph.startMonth + ph.durationMonths,
                   )
-                  .map(({ ph }) => ({
+                  .map((ph) => ({
                     label: ph.name,
-                    value: "no payments due",
+                    value:
+                      slices[hover].total > 0
+                        ? (STATUS_LABEL[ph.status] ?? ph.status)
+                        : "no payments due",
                     color: ph.color ?? "#8a8a8a",
                   }))),
                 ...(slices[hover].land > 0

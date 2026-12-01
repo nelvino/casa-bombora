@@ -263,6 +263,10 @@ export function validateProject(p: Project): Issue[] {
       err("stages", `Phase "${name}" needs a whole-month duration of at least 1`);
     else if (phaseEndMonth(ph) > p.buildMonths)
       warn("stages", `Phase "${name}" ends in ${lbl(phaseEndMonth(ph))} — well beyond the ${p.buildMonths}-month build`);
+    if (ph.dependsOn && !p.phases.some((x) => x.id === ph.dependsOn))
+      warn("stages", `Phase "${name}" depends on a phase that doesn't exist`);
+    else if (ph.dependsOn && phaseDepCycle(p.phases, ph.id, ph.dependsOn))
+      warn("stages", `Phase "${name}" is part of a circular dependency — auto-shifting may behave unexpectedly`);
   });
 
   // revenue
@@ -368,9 +372,10 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
     isObj(ph) && str(ph.id) && str(ph.name) &&
     num(ph.startMonth) && num(ph.durationMonths) &&
     STATUSES.includes(ph.status as string) && str(ph.notes);
-  if (Array.isArray(src.phases) && src.phases.length <= 30)
+  if (Array.isArray(src.phases))
     out.phases = (src.phases as Phase[])
       .filter(isPhase)
+      .slice(0, 30)
       .map((ph) => ({
         id: ph.id,
         name: ph.name,
@@ -381,7 +386,21 @@ export function sanitizeProjectPatch(raw: unknown): Partial<Project> {
         color: isColor(ph.color) ? ph.color : "#8a8a8a",
         // a non-string dueDate is dropped, not the whole phase
         ...(str(ph.dueDate) ? { dueDate: ph.dueDate } : {}),
+        // dependsOn only survives if it points at a sibling in this patch
+        ...(str(ph.dependsOn) ? { dependsOn: ph.dependsOn } : {}),
       }));
+
+  // drop dangling dependsOn (predecessor deleted or not in this patch)
+  // and self-references
+  if (Array.isArray(out.phases)) {
+    const list = out.phases as Phase[];
+    const ids = new Set(list.map((p) => p.id));
+    out.phases = list.map((p) =>
+      p.dependsOn && (p.dependsOn === p.id || !ids.has(p.dependsOn))
+        ? { ...p, dependsOn: undefined }
+        : p,
+    );
+  }
 
   if (isObj(src.revenue)) {
     const r = src.revenue;
@@ -560,6 +579,56 @@ export function yearlyProjections(
 
 export function phaseEndMonth(ph: Phase): number {
   return ph.startMonth + Math.max(0, ph.durationMonths - 1);
+}
+
+/**
+ * Finish-to-start cascade: after `changedId`'s END month moved by `endDelta`,
+ * every phase that depends on it (directly or transitively) shifts by the
+ * same delta — preserving whatever manual lag the user set. Cycle-safe:
+ * the changed phase itself is never re-shifted.
+ */
+export function shiftDependents(
+  phases: Phase[],
+  changedId: string,
+  endDelta: number,
+): Phase[] {
+  if (!endDelta) return phases;
+  const byId = new Map(phases.map((p) => [p.id, p]));
+  const shifted = new Map<string, Phase>();
+  // each node's ACTUAL end delta — a clamped child propagates less than
+  // the root delta to its own children, keeping the chain consistent
+  const deltas = new Map<string, number>([[changedId, endDelta]]);
+  const queue = [changedId];
+  while (queue.length) {
+    const pid = queue.shift()!;
+    const parentDelta = deltas.get(pid);
+    if (!parentDelta || !byId.has(pid)) continue;
+    for (const p of phases) {
+      if (p.dependsOn !== pid || p.id === changedId || shifted.has(p.id)) continue;
+      const next = { ...p, startMonth: Math.max(0, p.startMonth + parentDelta) };
+      shifted.set(p.id, next);
+      deltas.set(p.id, phaseEndMonth(next) - phaseEndMonth(p));
+      queue.push(p.id);
+    }
+  }
+  return phases.map((p) => shifted.get(p.id) ?? p);
+}
+
+/** Would `phaseId.dependsOn = dependsOn` create a dependency cycle? */
+export function phaseDepCycle(
+  phases: Phase[],
+  phaseId: string,
+  dependsOn: string,
+): boolean {
+  let cur: string | undefined = dependsOn;
+  const seen = new Set<string>();
+  while (cur) {
+    if (cur === phaseId) return true;
+    if (seen.has(cur)) return false;
+    seen.add(cur);
+    cur = phases.find((p) => p.id === cur)?.dependsOn;
+  }
+  return false;
 }
 
 /** Supported proposal currencies — code → display symbol + human label. */
